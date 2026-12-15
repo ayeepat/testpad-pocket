@@ -173,6 +173,17 @@ def open_answer(page):
     time.sleep(0.15)
     return panel(page)
 
+def press(page, key):
+    # Model a user pressing a shortcut in the active test tab, not a background tab whose
+    # animation frame for clearing an old question can be throttled (notably on Linux).
+    page.bring_to_front()
+    page.keyboard.press(key)
+
+def new_question(page, text):
+    page.bring_to_front()
+    page.evaluate("value=>document.querySelector('.qtext').textContent=value",text)
+    wait(lambda: not done(page), 'new question cleared previous result')
+
 def wait(cond, what, timeout=8):
     end = time.time() + timeout
     while time.time() < end:
@@ -219,7 +230,7 @@ with sync_playwright() as p:
     click_in_panel(page, 'eye')
     wait(lambda: 'Ответ' not in (panel(page) or 'Ответ') and 'Решить' in panel(page), 'eye folds the answer')
     page.reload(); wait(lambda: panel(page) is not None, 'panel after reload')
-    page.keyboard.press('Control+Shift+9')
+    press(page,'Control+Shift+9')
     wait(lambda: page.is_checked('#t_ans_6406831'), 'fills while folded')
     wait(lambda: done(page), 'green dot')
     if len(sys.argv) > 1: page.screenshot(path=sys.argv[1] + '/folded.png')
@@ -231,7 +242,7 @@ with sync_playwright() as p:
     assert node(page, 'eye')[1] == eye_before, 'nor when it folds'
     print('branding + eye (folded by default, buttons stay put): ok')
 
-    page.keyboard.press('Control+Shift+8')
+    press(page,'Control+Shift+8')
     wait(lambda: panel(page) is None, 'panel gone after hide')
     other = ctx.new_page(); other.goto('https://onlinetestpad.com/ru/test/qa2')
     time.sleep(0.6); assert panel(other) is None, 'hidden state shared with new tabs'
@@ -239,7 +250,7 @@ with sync_playwright() as p:
     # A hidden panel cannot submit an AI request or fill an answer.
     page.evaluate("document.querySelector('#t_ans_6406831').checked = false")
     n = len(requests)
-    page.keyboard.press('Control+Shift+9')
+    press(page,'Control+Shift+9')
     wait(lambda: panel(page) is not None, 'shortcut restores the visible panel first')
     page.wait_for_timeout(400)
     assert len(requests) == n and not page.is_checked('#t_ans_6406831')
@@ -250,20 +261,20 @@ with sync_playwright() as p:
     ctx.route('https://onlinetestpad.com/never.png', lambda r: None)  # never answered
     page.evaluate("""document.querySelector('.qtext').insertAdjacentHTML('beforeend', '<img src="https://onlinetestpad.com/never.png" width="200" height="100" style="display:block">')""")
     page.evaluate("document.querySelector('#t_ans_6406831').checked = false")
-    t0 = time.time(); page.keyboard.press('Control+Shift+9')
+    t0 = time.time(); press(page,'Control+Shift+9')
     wait(lambda: page.is_checked('#t_ans_6406831'), 'solves despite a stuck picture', timeout=12)
     assert 'рисунков: 1' in open_answer(page), 'reports the unreadable picture'
     print(f'stuck picture: ok ({time.time() - t0:.1f}s)')
 
     mode['v'] = 'param'
-    page.evaluate("document.querySelector('.qtext').textContent = 'Второй вопрос'")
+    new_question(page,'Второй вопрос')
     wait(lambda: 'Ответ' not in (panel(page) or 'x'), 'panel clears for a new question')
-    page.keyboard.press('Control+Shift+9')
+    press(page,'Control+Shift+9')
     assert 'Ответ: совокупность' in open_answer(page), 'param-error retry'
     assert 'reasoning_effort' not in requests[-1]['body'] and 'reasoning_effort' in requests[-2]['body']
     mode['v'] = 'unauthorized'
-    page.evaluate("document.querySelector('.qtext').textContent = 'Третий вопрос'")
-    time.sleep(0.3); page.keyboard.press('Control+Shift+9')
+    new_question(page,'Третий вопрос')
+    time.sleep(0.3); press(page,'Control+Shift+9')
     wait(lambda: 'err' in node(page, 'eye')[0], 'red dot on error')
     assert 'Ключ 302.ai не принят' in open_answer(page), 'auth error shown'
     print('errors: ok')
@@ -276,9 +287,9 @@ with sync_playwright() as p:
     qn = [0]
     def solve_new(expect='Ответ: совокупность'):
         qn[0] += 1; n = len(requests)
-        page.evaluate(f"document.querySelector('.qtext').textContent = 'Маршрут {qn[0]}'")
+        new_question(page,f'Маршрут {qn[0]}')
         wait(lambda: 'Ответ' not in (panel(page) or 'x') and 'err' not in node(page, 'eye')[0], 'panel clears')
-        page.keyboard.press('Control+Shift+9')
+        press(page,'Control+Shift+9')
         wait(lambda: 'dot' in node(page, 'eye')[0], 'solve finished', timeout=20)
         assert expect in open_answer(page), (expect, panel(page))
         return [r['host'] for r in requests[n:]]
@@ -336,7 +347,7 @@ with sync_playwright() as p:
     }''')
     assert panel(page).count('TestPad Pocket') == 1, 'duplicate injected panel'
     n = len(requests)
-    page.keyboard.press('Control+Shift+9')
+    press(page,'Control+Shift+9')
     wait(lambda: page.is_checked('#t_ans_6406831'), 'still unlocked after restart')
     assert len(requests)==n+1, 'one request per shortcut even after reinjection'
     print('restart + double injection: exactly one request')
@@ -344,8 +355,8 @@ with sync_playwright() as p:
     wait(lambda: popup.is_visible('#ready'), 'popup shows unlocked')
     popup.click('summary'); popup.click('#lock')
     wait(lambda: popup.is_visible('#unlock'), 'locked again')
-    page.evaluate("document.querySelector('.qtext').textContent = 'После выхода'")
-    time.sleep(0.3); page.keyboard.press('Control+Shift+9')
+    new_question(page,'После выхода')
+    time.sleep(0.3); press(page,'Control+Shift+9')
     assert 'заблокировано' in open_answer(page).lower(), 'locked message'
     print('restart persistence + sign-out: ok')
 
@@ -355,14 +366,14 @@ with sync_playwright() as p:
     wait(lambda: popup.text_content('#route').startswith('api.polza.ai'), 'popup shows Polza.ai')
     assert popup.text_content('#model-label') == 'Модель Polza.ai' and popup.get_attribute('#model', 'placeholder') == 'google/gemini-3.8-flash'
     n = len(requests)
-    page.evaluate("document.querySelector('.qtext').textContent = 'Через Polza'")
-    time.sleep(0.3); page.keyboard.press('Control+Shift+9')
+    new_question(page,'Через Polza')
+    time.sleep(0.3); press(page,'Control+Shift+9')
     assert 'Ответ: совокупность' in open_answer(page), 'Polza.ai solve'
     assert [r['host'] for r in requests[n:]] == ['api.polza.ai'], [r['host'] for r in requests[n:]]
     assert requests[-1]['auth'] == 'Bearer pz-named' and requests[-1]['body']['model'] == 'google/gemini-3.8-flash'
     mode['v'] = 'unauthorized'
-    page.evaluate("document.querySelector('.qtext').textContent = 'Через Polza 2'")
-    time.sleep(0.3); page.keyboard.press('Control+Shift+9')
+    new_question(page,'Через Polza 2')
+    time.sleep(0.3); press(page,'Control+Shift+9')
     assert 'Ключ Polza.ai не принят' in open_answer(page), 'Polza.ai auth error named'
     mode['v'] = 'ok'
     print('second password -> Polza.ai: ok')
@@ -404,8 +415,9 @@ with sync_playwright() as p:
       const fields = document.querySelector('.qcontainer');
       fields.insertAdjacentHTML('beforeend', '<input type="number" id="decimal"><input type="number" id="exponent"><input type="number" id="expression" value="7"><input type="number" id="overflow" value="8">');
     }""")
+    wait(lambda: not done(page), 'changed answer fields cleared the old result')
     reply_values['api.polza.ai'] = ['2', '1 722,7', '+2e3', '2×10^3', '1e999']
-    time.sleep(0.3); page.keyboard.press('Control+Shift+9')
+    time.sleep(0.3); press(page,'Control+Shift+9')
     text = open_answer(page)
     assert 'Заполнено 3 из 5' in text, text
     assert page.input_value('#decimal') == '1722.7'
@@ -439,9 +451,9 @@ with sync_playwright() as p:
     def race_solve(text, lags, values):
         lag.clear(); lag.update(lags); reply_values.clear(); reply_values.update(values)
         page.evaluate("document.querySelectorAll('input[type=radio]').forEach(r => r.checked = false)")
-        page.evaluate(f"document.querySelector('.qtext').textContent = {json.dumps(text)}")
+        new_question(page,text)
         time.sleep(0.3); n = len(requests)
-        page.keyboard.press('Control+Shift+9')
+        press(page,'Control+Shift+9')
         wait(lambda: done(page), 'first answer', timeout=15)
         return n
 
