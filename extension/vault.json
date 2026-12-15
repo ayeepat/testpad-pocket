@@ -63,5 +63,53 @@
         "effort": "medium"
       }
     }
+  },
+  {
+    "v": 1,
+    "provider": "polza",
+    "name": "Townsend",
+    "kdf": "PBKDF2-SHA256",
+    "iterations": 600000,
+    "salt": "mbdrFxgoUKGY8Y7sEk/Spw==",
+    "iv": "h/13UuytuA7keba4",
+    "data": "mncMbnsQFphvHkAupE41Hi0b+6zi8nAEbmpKnC9GK240Ksp6TpuPG3N22h5yF5qAASAifw==",
+    "prefs": {
+      "polza": {
+        "model": "openai/gpt-6.2-sol",
+        "effort": "medium"
+      }
+    }
+  },
+  {
+    "v": 1,
+    "provider": "polza",
+    "name": "Abramova",
+    "kdf": "PBKDF2-SHA256",
+    "iterations": 600000,
+    "salt": "Eh8ZKIqeCfV1A0dHXV57Eg==",
+    "iv": "UiGj/Ip77zSm/uqW",
+    "data": "9U46NWf+ls9kP2gW9dbF+9jMuvPRfVmVcAc79A3fPa0urLEJq2F7DBaAFJ3v+I5mXnIdFg==",
+    "prefs": {
+      "polza": {
+        "model": "openai/gpt-6.2-sol",
+        "effort": "medium"
+      }
+    }
+  },
+  {
+    "v": 1,
+    "provider": "polza",
+    "name": "Luckicheva",
+    "kdf": "PBKDF2-SHA256",
+    "iterations": 600000,
+    "salt": "oqwzGmG5PixCwMLIElBR6w==",
+    "iv": "J6n9wcsnqvB0Ns0e",
+    "data": "WFl3X767nXztokYsUCBaUuprYBo/+fHKooySQh+7ztXIMKGNYvN5PnAfyxVj9tFS39Ty5w==",
+    "prefs": {
+      "polza": {
+        "model": "openai/gpt-6.2-sol",
+        "effort": "medium"
+      }
+    }
   }
 ]
