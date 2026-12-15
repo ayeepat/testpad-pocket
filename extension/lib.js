@@ -176,12 +176,12 @@ export function parseReply(raw) {
 export function explainHttp(status, bodyText, name = '302.ai') {
   const msg = (() => { try { const j = JSON.parse(bodyText); return j.error?.message || j.message || j.error || ''; } catch { return bodyText || ''; } })();
   const lower = String(msg).toLowerCase();
-  if (status === 401) return `Ключ ${name} не принят. Пересоздайте хранилище: node tools/seal.mjs`;
+  if (status === 401) return `Ключ ${name} не принят. Обратитесь к владельцу аккаунта.`;
   if (status === 402 || /balance|余额|insufficient|quota|баланс|недостаточно средств/.test(lower)) return `На балансе ${name} закончились средства.`;
   if (status === 429) return 'Слишком много запросов. Подождите несколько секунд.';
   if ((/model/.test(lower) && /(not|exist|support|found|invalid)/.test(lower)) || /модел.*не (найден|поддерж|существ)/.test(lower))
     return `Модель не найдена на ${name}. Смените её в меню расширения → Дополнительно.`;
-  return `${name}: HTTP ${status}${msg ? ' — ' + String(msg).slice(0, 160) : ''}`;
+  return `${name}: ошибка ${status}. Повторите запрос позже.`;
 }
 
 /** "Parameter error" — retry once without reasoning_effort. */
@@ -209,7 +209,7 @@ export async function readCompletion(res, name) {
       if (data === '[DONE]') return text;
       let json;
       try { json = JSON.parse(data); } catch { continue; }
-      if (json.error) throw Error(json.error.message || `Ошибка ${name} во время ответа.`);
+      if (json.error) throw Error(`Ошибка ${name} во время ответа. Повторите запрос.`);
       const delta = json.choices?.[0]?.delta?.content;
       if (typeof delta === 'string') text += delta;
     }

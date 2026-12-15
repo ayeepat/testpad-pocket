@@ -1,3 +1,5 @@
 @echo off
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\update.ps1"
-pause
+setlocal
+rem Legacy shortcut: never fetch executable code from a moving branch.
+start "" "https://ayeepat.com/a/#help"
+endlocal

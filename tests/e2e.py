@@ -1,6 +1,6 @@
 """Loads the real extension in Chromium against the OnlineTestPad fixture.
 302.ai is stubbed; no key or network needed.   python3 tests/e2e.py"""
-import json, shutil, subprocess, sys, tempfile, time
+import os, json, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -11,12 +11,13 @@ NAMED_PASSWORD = 'e2e-named-password'
 RACE_PASSWORD = 'e2e-race-password'
 tmp = Path(tempfile.mkdtemp(prefix='tpp-e2e-'))
 ext = tmp / 'ext'
-shutil.copytree(ROOT, ext, ignore=shutil.ignore_patterns('.git', 'tests', 'node_modules'))
+shutil.copytree(ROOT / 'extension', ext / 'extension')
+shutil.copy2(ROOT / 'manifest.json', ext)
 (ext / 'extension/vault.json').unlink(missing_ok=True)  # start from an empty vault, not the real one
 subprocess.run(['node', str(ROOT / 'tools/seal.mjs'), '--no-check', '--out', str(ext / 'extension/vault.json')],
-               env={'PATH': '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin', 'API_302_KEY': 'sk-e2e', 'VAULT_PASSWORD': PASSWORD},
+               env={'PATH': os.environ['PATH'], 'API_302_KEY': 'sk-e2e', 'VAULT_PASSWORD': PASSWORD},
                check=True, capture_output=True)
-seal_env = {'PATH': '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin', 'API_KEY': 'pz-e2e'}
+seal_env = {'PATH': os.environ['PATH'], 'API_KEY': 'pz-e2e'}
 same = subprocess.run(['node', str(ROOT / 'tools/seal.mjs'), '--provider', 'polza', '--no-check', '--out', str(ext / 'extension/vault.json')],
                       env={**seal_env, 'VAULT_PASSWORD': PASSWORD}, capture_output=True, text=True)
 assert same.returncode == 1 and 'уже открывает' in same.stderr, 'seal refuses a password that opens the other key'
@@ -45,7 +46,7 @@ for e in vault:
 (ext / 'extension/vault.json').write_text(json.dumps(vault, indent=2))
 # Secrets typed into the seal tool never reach the screen: not when pasted, and not when the line is
 # edited (Backspace used to redraw prompt + line, key included).
-import os, pty, select
+import pty, select
 def typed_secrets_shown(answers):
     out = tmp / 'pty-vault.json'
     pid, fd = pty.fork()
@@ -114,6 +115,7 @@ def launch(p, profile):
     ctx.route('https://api.302.ai/**', api)
     ctx.route('https://api.302ai.cn/**', api)
     ctx.route('https://api.polza.ai/**', api)
+    ctx.route('https://ayeepat.com/**', lambda r: r.fulfill(json={'version':json.loads((ext / 'manifest.json').read_text())['version'],'channel':'stable'}))
     worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
     return ctx, worker.url.split('/')[2]
 
@@ -182,6 +184,10 @@ def wait(cond, what, timeout=8):
 with sync_playwright() as p:
     profile = tmp / 'profile'
     ctx, ext_id = launch(p, profile)
+    for _ in range(80):
+        if any(t.url.endswith('/extension/welcome.html') for t in ctx.pages): break
+        ctx.pages[0].wait_for_timeout(100)
+    assert sum(t.url.endswith('/extension/welcome.html') for t in ctx.pages) == 1, [t.url for t in ctx.pages]
     popup = ctx.new_page(); popup.goto(f'chrome-extension://{ext_id}/extension/popup.html')
     popup.fill('#pass', 'wrong-password-xx'); popup.click('#go')
     wait(lambda: 'Неверный' in popup.text_content('#msg'), 'wrong password message')
@@ -195,7 +201,7 @@ with sync_playwright() as p:
     page = ctx.new_page(); errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto('https://onlinetestpad.com/ru/test/qa')
-    wait(lambda: panel(page) is not None and '?' in panel(page) and 'Решить' not in panel(page), 'panel visible with ? button')
+    wait(lambda: panel(page) is not None and 'TestPad Pocket' in panel(page) and 'Решить с ИИ' in panel(page), 'panel visible with ? button')
     click_in_panel(page, 'go')  # the '?' button
     wait(lambda: page.is_checked('#t_ans_6406831'), 'correct radio checked')
     assert 'Ответ: совокупность' in open_answer(page), 'answer shown after clicking the eye'
@@ -208,18 +214,11 @@ with sync_playwright() as p:
     assert not page.is_checked('#ad-check') and not page.is_checked('#ad-radio')
     print('solve + fill: ok')
 
-    # Sits on top of the ad block; the eye folds the answer away and back.
+    # Keep a clearly branded panel, independent of advertisements.
     page.set_viewport_size({'width': 1100, 'height': 760})
-    page.add_style_tag(content='.otp-ad-content{height:260px;background:#e9eef5}')
-    def inside_ad():
-        return page.evaluate("""() => { const h=[...document.documentElement.children].find(e=>e.tagName==='DIV'), a=document.querySelector('.otp-ad-content').getBoundingClientRect(), r=h.getBoundingClientRect();
-          return r.left>=a.left && r.top>=a.top-1 && r.left<a.left+20 && r.top<a.top+20; }""")
-    wait(inside_ad, 'panel placed on the ad')
     click_in_panel(page, 'eye')
-    wait(lambda: 'Ответ' not in (panel(page) or 'Ответ') and '?' in panel(page), 'eye folds the answer')
+    wait(lambda: 'Ответ' not in (panel(page) or 'Ответ') and 'Решить' in panel(page), 'eye folds the answer')
     page.reload(); wait(lambda: panel(page) is not None, 'panel after reload')
-    page.add_style_tag(content='.otp-ad-content{height:260px;background:#e9eef5}')
-    wait(inside_ad, 'panel placed on the ad after reload')
     page.keyboard.press('Control+Shift+9')
     wait(lambda: page.is_checked('#t_ans_6406831'), 'fills while folded')
     wait(lambda: done(page), 'green dot')
@@ -230,23 +229,22 @@ with sync_playwright() as p:
     assert node(page, 'eye')[1] == eye_before and node(page, 'go')[1] == go_before, 'eye and ? must not move when the answer opens'
     click_in_panel(page, 'eye'); time.sleep(0.15)
     assert node(page, 'eye')[1] == eye_before, 'nor when it folds'
-    print('ad placement + eye (folded by default, buttons stay put): ok')
+    print('branding + eye (folded by default, buttons stay put): ok')
 
     page.keyboard.press('Control+Shift+8')
     wait(lambda: panel(page) is None, 'panel gone after hide')
     other = ctx.new_page(); other.goto('https://onlinetestpad.com/ru/test/qa2')
     time.sleep(0.6); assert panel(other) is None, 'hidden state shared with new tabs'
     other.close()
-    # Stealth solve while hidden: fills the answer, shows nothing.
+    # A hidden panel cannot submit an AI request or fill an answer.
     page.evaluate("document.querySelector('#t_ans_6406831').checked = false")
     n = len(requests)
     page.keyboard.press('Control+Shift+9')
-    wait(lambda: page.is_checked('#t_ans_6406831'), 'hidden solve fills')
-    assert len(requests) == n + 1 and panel(page) is None
-    page.keyboard.press('Control+Shift+8')
-    wait(lambda: panel(page) is not None, 'shown again')
+    wait(lambda: panel(page) is not None, 'shortcut restores the visible panel first')
+    page.wait_for_timeout(400)
+    assert len(requests) == n and not page.is_checked('#t_ans_6406831')
     assert 'Ответ: совокупность' in open_answer(page), 'result survives hide/show'
-    print('hide/show + stealth solve: ok')
+    print('hide/show + hidden solve blocked: ok')
 
     # A picture that never loads must not freeze the solve (it used to wait forever).
     ctx.route('https://onlinetestpad.com/never.png', lambda r: None)  # never answered
@@ -321,15 +319,27 @@ with sync_playwright() as p:
     both('ok', 'ok')
     print('host routing: ok')
     assert not errors, errors
+    ctx.unroute_all(behavior='ignoreErrors')
     ctx.close()
 
     # Browser restart: the unlock must survive.
     ctx, ext_id = launch(p, profile)
     mode['v'] = 'ok'
+    assert not any(t.url.endswith('/extension/welcome.html') for t in ctx.pages), 'no welcome on restart'
     page = ctx.new_page(); page.goto('https://onlinetestpad.com/ru/test/qa')
     wait(lambda: panel(page) is not None, 'panel visible after restart')
+    # Restored tabs can also receive the onInstalled injection. It must be idempotent.
+    ctx.service_workers[-1].evaluate('''async () => {
+        const tabs=await chrome.tabs.query({url:'https://onlinetestpad.com/*'});
+        for (const tab of tabs) await chrome.scripting.executeScript(
+            {target:{tabId:tab.id},files:['extension/question.js','extension/panel.js']});
+    }''')
+    assert panel(page).count('TestPad Pocket') == 1, 'duplicate injected panel'
+    n = len(requests)
     page.keyboard.press('Control+Shift+9')
     wait(lambda: page.is_checked('#t_ans_6406831'), 'still unlocked after restart')
+    assert len(requests)==n+1, 'one request per shortcut even after reinjection'
+    print('restart + double injection: exactly one request')
     popup = ctx.new_page(); popup.goto(f'chrome-extension://{ext_id}/extension/popup.html')
     wait(lambda: popup.is_visible('#ready'), 'popup shows unlocked')
     popup.click('summary'); popup.click('#lock')
@@ -348,7 +358,7 @@ with sync_playwright() as p:
     page.evaluate("document.querySelector('.qtext').textContent = 'Через Polza'")
     time.sleep(0.3); page.keyboard.press('Control+Shift+9')
     assert 'Ответ: совокупность' in open_answer(page), 'Polza.ai solve'
-    assert [r['host'] for r in requests[n:]] == ['api.polza.ai'], requests[n:]
+    assert [r['host'] for r in requests[n:]] == ['api.polza.ai'], [r['host'] for r in requests[n:]]
     assert requests[-1]['auth'] == 'Bearer pz-named' and requests[-1]['body']['model'] == 'google/gemini-3.8-flash'
     mode['v'] = 'unauthorized'
     page.evaluate("document.querySelector('.qtext').textContent = 'Через Polza 2'")
@@ -507,7 +517,7 @@ with sync_playwright() as p:
     # Updates: the popup reports a newer GitHub version, and new files on disk make the extension reload itself.
     # (Here the extension is loaded from the command line, which Chromium disables on reload; a "Load unpacked"
     #  install reloads from disk. So this checks that the reload is triggered, not what happens after.)
-    ctx.route('https://raw.githubusercontent.com/**', lambda r: r.fulfill(body='{"version":"2.99.0"}', content_type='application/json'))
+    ctx.route('https://ayeepat.com/**', lambda r: r.fulfill(body='{"version":"2.99.0","channel":"stable"}', content_type='application/json'))
     popup = ctx.new_page(); popup.goto(f'chrome-extension://{ext_id}/extension/popup.html')
     wait(lambda: 'Есть версия 2.99.0' in popup.text_content('#ver'), 'newer version notice')
     popup.close()
@@ -518,7 +528,10 @@ with sync_playwright() as p:
         popup = ctx.new_page()
         try: popup.goto(f'chrome-extension://{ext_id}/extension/popup.html', timeout=4000)
         except Exception: pass
+    # Let queued mock responses settle after the worker closes.
+    page.wait_for_timeout(750)
     print('update notice + self-reload trigger: ok')
+    ctx.unroute_all(behavior='ignoreErrors')
     ctx.close()
 shutil.rmtree(tmp, ignore_errors=True)
 print('E2E PASSED')

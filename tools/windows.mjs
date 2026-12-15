@@ -1,0 +1,11 @@
+import {execFileSync} from 'node:child_process';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {fileInfo} from './package.mjs';
+import {versionOK} from '../website/files.mjs';
+const index=JSON.parse(readFileSync('dist/integrity.json'));
+if (!versionOK(index.version) || index.archive.sha256!==fileInfo('dist/TestPad.zip').sha256) throw Error('Rebuild the ZIP');
+const run=(...args)=>execFileSync('dotnet',args,{stdio:'inherit'});
+run('run','--project','installer/Checks','-c','Release',...(process.argv.includes('--no-restore')?['--no-restore']:[]));
+run('publish','installer/Setup','-c','Release','-r','win-x64','-p:Version='+index.version,'-o','dist/windows',...(process.argv.includes('--no-restore')?['--no-restore']:[]));
+const exe=fileInfo('dist/windows/TestPad-Setup.exe');
+writeFileSync('dist/windows/source.sha256',index.archive.sha256+' '+exe.sha256);

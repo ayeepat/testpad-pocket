@@ -1,0 +1,9 @@
+/dist/
+/installer/**/bin/
+/installer/**/obj/
+*.pem
+*.pfx
+*.key
+*.crx
+*.snk
+**/__pycache__/

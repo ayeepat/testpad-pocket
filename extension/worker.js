@@ -1,5 +1,7 @@
 import {API_HOSTS, provider, fastestHost, openAccount, vaultEntries, ask, race, sameAnswer, modelFor} from './lib.js';
 
+// Remembered credentials are for extension pages only, never for content scripts.
+chrome.storage.local.setAccessLevel({accessLevel: 'TRUSTED_CONTEXTS'}).catch(() => {});
 let active = 0; // solves in flight; never self-reload during one
 const OTP_URL = /^https:\/\/(?:[\w-]+\.)*onlinetestpad\.com\//i;
 const KEYS = ['apiKey', 'provider', 'raceKey', 'raceProvider', 'prefs', 'vaultSalt'];
@@ -134,6 +136,17 @@ chrome.runtime.onConnect.addListener(port => {
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg.panel && sender.tab && sender.frameId === 0 && OTP_URL.test(sender.url || '')) {
+    (async () => {
+      if (typeof msg.hidden === 'boolean') {
+        await chrome.storage.local.set({hidden: msg.hidden});
+        for (const tab of await chrome.tabs.query({url: OTP_TABS}))
+          chrome.tabs.sendMessage(tab.id, {panelHidden: msg.hidden}).catch(() => {});
+      }
+      reply(await chrome.storage.local.get('hidden'));
+    })();
+    return true;
+  }
   if (msg.warm && sender.tab && sender.frameId === 0 && OTP_URL.test(sender.url || '')) {
     creds().then(c => uses302(c) && route()).catch(() => {});
     return;
@@ -147,7 +160,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg.unlock) {
     (async () => {
       const vault = await loadVault();
-      if (!vault) return {error: 'В папке расширения нет extension/vault.json. Запустите node tools/seal.mjs и обновите расширение.'};
+      if (!vault) return {error: 'В папке расширения нет extension/vault.json. Загрузите расширение заново с ayeepat.com/a.'};
       try {
         const {credentials, entry} = await openAccount(vault, msg.unlock.password);
         const {key, provider: id, race, prefs} = credentials;
@@ -210,8 +223,11 @@ async function checkUpdate() {
   if (await reloadIfChanged()) return {reloading: true};
   let latest = null;
   try {
-    const res = await fetch('https://raw.githubusercontent.com/ayeepat/testpad-pocket/main/manifest.json', {cache: 'no-store', signal: AbortSignal.timeout(8000)});
-    if (res.ok) latest = (await res.json()).version;
+    const res = await fetch('https://ayeepat.com/a/release.json', {cache: 'no-store', signal: AbortSignal.timeout(8000)});
+    if (res.ok) {
+      const info = await res.json();
+      if (info.channel === 'stable' && /^\d{1,5}(?:\.\d{1,5}){2,3}$/.test(info.version)) latest = info.version;
+    }
   } catch {}
   const {updatedTo} = await chrome.storage.local.get('updatedTo');
   if (updatedTo) chrome.storage.local.remove('updatedTo');
@@ -222,6 +238,7 @@ chrome.alarms.get('disk-check').then(a => { if (!a) chrome.alarms.create('disk-c
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'disk-check') reloadIfChanged(); });
 
 chrome.runtime.onInstalled.addListener(async ({reason}) => {
+  if (reason === 'install') await chrome.tabs.create({url: chrome.runtime.getURL('extension/welcome.html')});
   if (reason === 'update') chrome.storage.local.set({updatedTo: chrome.runtime.getManifest().version});
   if (reason !== 'update' && reason !== 'install') return;
   for (const tab of await chrome.tabs.query({url: OTP_TABS})) {

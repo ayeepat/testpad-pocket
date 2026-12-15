@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>TestPad Pocket · Установка расширения</title>
+<link href="./icon.png" rel="icon">
+<link href="./style.css" rel="stylesheet">
+<script type="module" src="./app.mjs"></script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v2q0 3 3 3h10q3 0 3-3v-2"/></symbol>
+<symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M12 17v4M8 21h8"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M2 7q0-3 3-3h5l3 3h6q3 0 3 3v7q0 3-3 3H5q-3 0-3-3zM3 10h18"/></symbol>
+<symbol id="window" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20M5 6.5h.5M8 6.5h.5M7 14h10"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m7 12 3 3 7-7"/></symbol>
+<symbol id="switch" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="6"/><circle cx="15.5" cy="12" r="3"/></symbol>
+<symbol id="help-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8.5 9a3.5 3.5 0 1 1 6 2.5c-1.4 1.2-2.5 1.2-2.5 3M12 17h.01"/></symbol>
+</svg>
+<main>
+<header><img src="./icon.png" alt="" width="80" height="80"><div><h1>TestPad Pocket</h1><p>Установка расширения</p></div></header>
+<p class="intro">По вашей команде ИИ разбирает задание OnlineTestPad и заполняет ответ. Проверьте решение перед отправкой.</p>
+<section class="box">
+<div class="env"><svg aria-hidden="true"><use href="#monitor"/></svg><b id="platform">Определяем браузер…</b>
+<button id="edit" aria-expanded="false" aria-controls="manual">Изменить</button></div>
+<form id="manual" hidden>
+<label>Система<select id="os"></select></label><label>Браузер<select id="browser"></select></label>
+<label id="machine">Процессор<select id="arch"><option value="unknown">Не знаю</option><option value="x64">Intel / AMD, 64 бита</option><option value="arm">ARM</option><option value="x86">32 бита</option></select></label>
+<button type="submit">Применить</button><button id="auto" type="button">Определить заново</button>
+</form>
+<div id="summary" aria-live="polite"></div>
+<div id="choice" hidden>
+<button id="primary" class="cta"></button><p id="file"></p>
+<p id="notice"></p>
+<details id="others"><summary>Другие способы установки</summary><div id="alternatives"></div></details>
+</div>
+<noscript>Для выбора версии включите JavaScript и обновите страницу.</noscript>
+<p id="error" role="alert"></p>
+<section id="next" hidden><h2 tabindex="-1" id="next-title"></h2><ol id="steps"></ol><button id="again">Скачать повторно</button></section>
+</section>
+<p class="privacy">Текст задания, варианты и рисунки получит 302.ai или Polza.ai. Если включены оба сервиса, данные получат оба. Не отправляйте личные данные.</p>
+<details id="help"><summary><svg aria-hidden="true"><use href="#help-icon"/></svg>Помощь и разрешения</summary>
+<h3>Файл не скачивается</h3><p>Проверьте соединение и список загрузок. Если GitHub недоступен, попробуйте подготовить папку на этой странице. Если браузер предупреждает об опасности, не продолжайте.</p>
+<h3>Для чего нужны разрешения?</h3><p>Расширение читает задание и заполняет поля только на OnlineTestPad. Может передавать адреса рисунков и справочный лист ИИ. Проверяет доступность серверов, хранит настройки, проверяет обновления на ayeepat.com и подключает панель к открытым заданиям. Пароль вводите только в самом расширении.</p>
+<h3>Как открыть расширение?</h3><p>В меню расширений выберите TestPad Pocket. Введите пароль и нажмите «Открыть». На общем компьютере не запоминайте вход: иначе ключ доступа останется в профиле браузера. Используйте помощника только там, где это разрешено.</p>
+<h3>Не получается добавить?</h3><p>Нужен компьютер с браузером на Chromium 116 или новее. Если браузер не предлагает ручную установку, не меняйте системные настройки. Яндекс Браузер может отключить расширение из стороннего источника при перезапуске.</p>
+<button id="restricted">Браузер сообщает о запрете администратора</button><p id="restriction" hidden>Установка расширений ограничена администратором. Обратитесь к системному администратору.</p>
+<h3>Как обновить?</h3><p>Если использовали установщик Windows, скачайте и запустите новый. Для ручной установки замените содержимое своей папки файлами новой версии. Нажмите «Обновить» на карточке расширения. Для подписанного файла обновления зависят от браузера.</p>
+</details>
+</main>
+</body></html>

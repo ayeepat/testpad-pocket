@@ -3,6 +3,11 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "seal": "node tools/seal.mjs"
+    "seal": "node tools/seal.mjs",
+    "package": "node tools/package.mjs",
+    "windows": "node tools/windows.mjs",
+    "site": "node tools/site.mjs",
+    "build": "npm run package && npm run windows && npm run site -- --require-exe",
+    "test:web": "python3 tests/website.py"
   }
 }

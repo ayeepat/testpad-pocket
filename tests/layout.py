@@ -1,17 +1,18 @@
 """Places the panel on a page laid out like real OnlineTestPad (side ad columns, top banners,
-ad row under the question) at laptop, 1080p and 1440p sizes. Checks that the card sits on an ad
-and never covers the question or the Далее/Завершить buttons, and saves screenshots
-(including one mid-solve, with the faded «?»).   python3 tests/layout.py [shots-dir]"""
-import json, re, shutil, subprocess, sys, tempfile, time
+ad row under the question) at laptop, 1080p and 1440p sizes. Checks that the branded card never covers the question or the Далее/Завершить buttons, and saves screenshots
+(including one mid-solve, with the busy button).   python3 tests/layout.py [shots-dir]"""
+import os, json, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 shots = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 tmp = Path(tempfile.mkdtemp(prefix='tpp-layout-')); ext = tmp / 'ext'
-shutil.copytree(ROOT, ext, ignore=shutil.ignore_patterns('.git', 'tests', 'node_modules'))
+shutil.copytree(ROOT / 'extension', ext / 'extension')
+shutil.copy2(ROOT / 'manifest.json', ext)
+(ext / 'extension/vault.json').unlink(missing_ok=True)
 subprocess.run(['node', str(ROOT / 'tools/seal.mjs'), '--no-check', '--out', str(ext / 'extension/vault.json')],
-               env={'PATH': '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin', 'API_302_KEY': 'sk-x', 'VAULT_PASSWORD': 'layout-password'}, check=True, capture_output=True)
+               env={'PATH': os.environ['PATH'], 'API_302_KEY': 'sk-x', 'VAULT_PASSWORD': 'layout-password'}, check=True, capture_output=True)
 form = re.search(r'<form id="testform".*?</form>', (ROOT / 'tests/fixtures/onlinetestpad.html').read_text(), re.S).group(0)
 tile = lambda t, h: f'<div class="tile" style="height:{h}px"><small>РЕКЛАМА</small><b>{t}</b></div>'
 form = form.replace('<div data-r-a-19558548-2', '<div class="row">' + tile('iPhone 18 Pro Max', 300) + tile('Apple iPhone 17', 300) + tile('Эндосферотерапия', 300) + '</div><div data-r-a-19558548-2')
@@ -46,6 +47,7 @@ overlap = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[
 with sync_playwright() as p:
     ctx = p.chromium.launch_persistent_context(str(tmp / 'prof'), channel='chromium', headless=True, device_scale_factor=3,
         args=[f'--disable-extensions-except={ext}', f'--load-extension={ext}'])
+    ctx.route('https://ayeepat.com/**', lambda r:r.abort())
     ctx.route('https://onlinetestpad.com/**', lambda r: r.fulfill(body=html, content_type='text/html; charset=utf-8'))
     ctx.route('https://api.302.ai/**', api)
     ctx.route('https://api.302ai.cn/**', api)
@@ -80,6 +82,7 @@ with sync_playwright() as p:
             c = page.evaluate(CARD)
             page.screenshot(path=str(shots / f'{name}-done-zoom.png'), clip={'x': c[0] - 10, 'y': c[1] - 10, 'width': 420, 'height': 90}, scale='device')
         page.close()
+    ctx.unroute_all(behavior='ignoreErrors')
     ctx.close()
 shutil.rmtree(tmp, ignore_errors=True)
 print('LAYOUT OK')
