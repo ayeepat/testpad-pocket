@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -51,17 +51,26 @@ jobs:
         run: |
           $app = Start-Process -FilePath "$PWD\dist\TestPad-Setup.exe" -PassThru
           try {
-            if (!$app.WaitForInputIdle(30000)) { throw "No interactive window" }
-            $app.Refresh()
-            if ($app.MainWindowTitle -ne 'TestPad Pocket') { throw "Unexpected window title" }
+            $deadline = [DateTime]::UtcNow.AddSeconds(45)
+            do {
+              $app.Refresh()
+              if ($app.HasExited) { throw "Installer exited during startup: $($app.ExitCode)" }
+              $title = $app.MainWindowTitle
+              if ($title -eq 'TestPad Pocket') { break }
+              Start-Sleep -Milliseconds 300
+            } while ([DateTime]::UtcNow -lt $deadline)
+            if ($title -ne 'TestPad Pocket') { throw "Installer window did not appear; title: '$title'" }
+            Write-Output "Windows GUI opened: $title"
           } finally {
-            if (!$app.HasExited) { $app.CloseMainWindow() | Out-Null }
+            if (!$app.HasExited) {
+              if (!$app.CloseMainWindow() -or !$app.WaitForExit(5000)) { $app.Kill() }
+            }
           }
 
   stable:
     if: github.repository == 'ayeepat/testpad-pocket' && startsWith(github.ref, 'refs/tags/v')
     needs: [browser, installer]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: production
     concurrency: testpad-production
