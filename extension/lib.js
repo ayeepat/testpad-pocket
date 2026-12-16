@@ -79,8 +79,8 @@ export const vaultEntries = file => (Array.isArray(file) ? file : file ? [file] 
 
 /** Opens one entry: {key, provider}, plus race: {key, provider} when it has a second key, and
  *  prefs when the account has its own settings. Throws Error('wrong-password').
- *  prefs (plain, not secret): {[provider id]: {model, effort}} — the account's model and thinking
- *  depth per provider, used instead of the defaults on every computer it is unlocked on. */
+ *  prefs (plain, not secret) contains optional provider settings {model, effort}
+ *  and an optional account-wide autofill default. */
 export async function openEntry(entry, password) {
   if (!entry || entry.v !== 1) throw Error('bad-vault');
   const key = await deriveKey(password, unb64(entry.salt), entry.iterations);

@@ -22,8 +22,8 @@ export function publicVault(data) {
         entry.v !== 1 || entry.kdf !== 'PBKDF2-SHA256' || (!Number.isSafeInteger(entry.iterations) || entry.iterations < 600000) || !canonical(entry.salt) ||
         Buffer.from(entry.salt,'base64').length !== 16 || !encrypted(entry) ||
         (entry.race && (!allowed(entry.race,['provider','iv','data']) || !encrypted(entry.race))) ||
-        (entry.prefs && (!allowed(entry.prefs,['302','polza']) ||
-          Object.values(entry.prefs).some(p => !allowed(p,['model','effort']) ||
+        (entry.prefs && (!allowed(entry.prefs,['302','polza','autofill']) ||
+          Object.entries(entry.prefs).some(([id,p]) => id === 'autofill' ? typeof p !== 'boolean' : !allowed(p,['model','effort']) ||
             !/^[\w.\-:/]{1,100}$/.test(p.model || '') || (p.effort && !/^[a-z]{1,12}$/.test(p.effort))))))
       throw Error('Unexpected vault schema; refusing to distribute');
     const {name, ...anonymous} = entry;
@@ -53,7 +53,7 @@ export function payload() {
     let data = readFileSync(path);
     if (!data.length || data.length > 4<<20) throw Error('Invalid size: '+path);
     if (path.endsWith('/vault.json')) data = Buffer.from(JSON.stringify(publicVault(JSON.parse(data))));
-    if (/\.(js|json|html)$/.test(path) && /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[\w-]{20,}|github_pat_|ghp_[A-Za-z0-9]{20,}/.test(data.toString()))
+    if (/\.(js|json|html)$/.test(path) && /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-|pza_)[\w-]{20,}|github_pat_|ghp_[A-Za-z0-9]{20,}/.test(data.toString()))
       throw Error('Possible credential in '+path);
     return [path,data];
   }));

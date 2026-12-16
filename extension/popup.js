@@ -38,6 +38,19 @@ async function refresh() {
   $('remember').checked = !unlocked || remembered;
   $('model').value = model && model !== own.model ? model : '';
   $('effort').value = effort || own.effort;
+  $('autofill').checked = keys.autofill === true;
+  $('autofill').onchange = async () => {
+    if (!keys.autofillKey) return;
+    const box = $('autofill');
+    box.disabled = true;
+    try {
+      await chrome.storage.local.set({[keys.autofillKey]: box.checked});
+      msg('Сохранено.', true);
+    } catch {
+      box.checked = !box.checked;
+      msg('Не удалось сохранить настройку.');
+    } finally { box.disabled = false; }
+  };
   const key = name => commands.find(c => c.name === name)?.shortcut;
   $('k-solve').innerHTML = pretty(key('solve'));
   $('k-toggle').innerHTML = pretty(key('toggle-panel'));

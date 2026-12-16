@@ -43,7 +43,7 @@ output:empty,output[hidden]{display:none}
 .sw .ok{color:#5fae7a}.sw .no{color:#d07a7a}.sw .na{color:#c9a25a}
 .sw button.lit{animation:lit 1.6s ease-out}
 @keyframes lit{0%,30%{background:#e7f2ea;color:#333}100%{background:none}}
-</style><div class="card"><header><span class="lbl">TestPad Pocket</span><button class="eye" type="button" title="Показать или свернуть ответ" aria-label="Показать или свернуть ответ"></button><button class="go" type="button" title="Отправить условие и рисунки ИИ и заполнить ответ">Решить с ИИ</button></header><output></output></div>`;
+</style><div class="card"><header><span class="lbl">TestPad Pocket</span><button class="eye" type="button" title="Показать или свернуть ответ" aria-label="Показать или свернуть ответ"></button><button class="go" type="button" title="Отправить условие и рисунки ИИ">Решить с ИИ</button></header><output></output></div>`;
   const $ = s => shadow.querySelector(s);
   const card = $('.card'), eye = $('.eye'), go = $('.go'), output = $('output');
 
@@ -154,8 +154,9 @@ output:empty,output[hidden]{display:none}
       if (msg.error) return finish(snap.key, {error: msg.error});
       const r = msg.result;
       const notes = [];
-      const fresh = root.isConnected ? otp.read(root) : null;
-      if (!hidden && host.isConnected && fresh?.key === snap.key) {
+      const fresh = msg.autofill && root.isConnected ? otp.read(root) : null;
+      if (msg.autofill !== true) notes.push('Автозаполнение отключено.');
+      else if (!hidden && host.isConnected && fresh?.key === snap.key) {
         const {filled, total} = otp.fill(fresh, r.values);
         if (total && filled < total) notes.push(filled ? `Заполнено ${filled} из ${total} — остальное вручную.` : 'Внесите ответ вручную.');
       } else notes.push('Задание изменилось или панель закрыта. Ответ не внесён.');

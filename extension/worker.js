@@ -18,7 +18,12 @@ async function account() {
   // An older login or a resealed entry needs the password to identify it again.
   const vault = saved.vaultSalt ? await loadVault() : null;
   const entry = vaultEntries(vault).find(e => e?.salt === saved.vaultSalt);
-  return {...saved, remembered: !temp.apiKey, prefs: entry ? entry.prefs : saved.prefs,
+  const prefs = entry ? entry.prefs : saved.prefs;
+  // The packaged vault omits names. Scope each explicit choice to its seal, even on shared PCs.
+  const autofillKey = 'autofill:' + (saved.vaultSalt || 'legacy');
+  const local = await chrome.storage.local.get(autofillKey);
+  const autofill = local[autofillKey] ?? prefs?.autofill ?? true;
+  return {...saved, remembered: !temp.apiKey, prefs, autofill, autofillKey,
     needsPassword: !saved.vaultSalt || (!!vault && !entry)};
 }
 
@@ -29,7 +34,8 @@ async function creds() {
   const s = await account();
   if (!s) return null;
   const {raceOff} = await chrome.storage.local.get('raceOff');
-  const c = {key: s.apiKey, provider: s.provider || '302', prefs: s.prefs};
+  const c = {key: s.apiKey, provider: s.provider || '302', prefs: s.prefs,
+    autofill: s.autofill, autofillKey: s.autofillKey};
   if (s.raceKey && !raceOff) c.race = {key: s.raceKey, provider: s.raceProvider};
   return c;
 }
@@ -81,7 +87,7 @@ async function solveOn({key, provider: id}, task, image, signal, main, prefs) {
   return reply;
 }
 
-/* The page's port: the first answer comes as {result, by, rival?}. With a second provider
+/* The page's port: the first answer comes as {result, by, autofill, rival?}. With a second provider
  * (rival = its name) the port stays open and its answer follows as {twin: {by, ms, result, same} | {by, ms, error}}.
  * {error} when nothing answered. */
 chrome.runtime.onConnect.addListener(port => {
@@ -111,9 +117,17 @@ chrome.runtime.onConnect.addListener(port => {
 
   port.onMessage.addListener(async msg => {
     if (!msg.solve) return;
+    // Turning autofill off or signing out also stops a pending answer from writing to the page.
+    let autofill = false, autofillKey;
+    const changed = changes => {
+      if (changes.apiKey || changes[autofillKey]?.newValue === false) autofill = false;
+    };
     try {
       const task = msg.solve, c = await creds();
       if (!c) return post({error: `Расширение заблокировано. Нажмите на значок «${chrome.runtime.getManifest().name}» и введите пароль.`});
+      autofill = c.autofill;
+      autofillKey = c.autofillKey;
+      chrome.storage.onChanged.addListener(changed);
       const image = task.useFormula === false ? null : await formula();
       const runs = c.race ? [{...c, main: true}, c.race] : [{...c, main: true}];
       const name = id => provider(id).name;
@@ -123,7 +137,7 @@ chrome.runtime.onConnect.addListener(port => {
           .catch(err => { throw Error(failure(err, r.provider)); })
           .finally(() => { if (r.provider === '302') waiting302 = false; }),
       })), e => {
-        if (e.first) post({result: e.first.reply, by: name(e.first.id), ms: e.first.ms,
+        if (e.first) post({result: e.first.reply, by: name(e.first.id), ms: e.first.ms, autofill,
           rival: runs.length > 1 ? name(runs.find(r => r.provider !== e.first.id).provider) : undefined});
         if (e.other) post({twin: {by: name(e.other.id), ms: e.other.ms,
           ...(e.other.error ? {error: e.other.error.message} : {result: e.other.reply, same: e.other.same})}});
@@ -131,7 +145,7 @@ chrome.runtime.onConnect.addListener(port => {
           : e.failed.map(f => `${name(f.id)}: ${f.error.message}`).join('\n')});
       }, (a, b) => sameAnswer(task.fields, a, b));
     } catch (err) { post({error: err.message}); }
-    finally { done(); }
+    finally { chrome.storage.onChanged.removeListener(changed); done(); }
   });
 });
 
@@ -154,7 +168,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(''))) return; // extension pages only
   if (msg.account) {
     account().then(s => reply(s ? {unlocked: true, remembered: s.remembered, provider: s.provider,
-      raceProvider: s.raceProvider, prefs: s.prefs, needsPassword: s.needsPassword} : {}));
+      raceProvider: s.raceProvider, prefs: s.prefs, needsPassword: s.needsPassword,
+      autofill: s.autofill, autofillKey: s.autofillKey} : {}));
     return true;
   }
   if (msg.unlock) {

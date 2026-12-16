@@ -11,9 +11,8 @@ NAMED_PASSWORD = 'e2e-named-password'
 RACE_PASSWORD = 'e2e-race-password'
 tmp = Path(tempfile.mkdtemp(prefix='tpp-e2e-'))
 ext = tmp / 'ext'
-shutil.copytree(ROOT / 'extension', ext / 'extension')
+shutil.copytree(ROOT / 'extension', ext / 'extension', ignore=shutil.ignore_patterns('vault.json'))
 shutil.copy2(ROOT / 'manifest.json', ext)
-(ext / 'extension/vault.json').unlink(missing_ok=True)  # start from an empty vault, not the real one
 subprocess.run(['node', str(ROOT / 'tools/seal.mjs'), '--no-check', '--out', str(ext / 'extension/vault.json')],
                env={'PATH': os.environ['PATH'], 'API_302_KEY': 'sk-e2e', 'VAULT_PASSWORD': PASSWORD},
                check=True, capture_output=True)
@@ -201,9 +200,11 @@ with sync_playwright() as p:
     assert sum(t.url.endswith('/extension/welcome.html') for t in ctx.pages) == 1, [t.url for t in ctx.pages]
     popup = ctx.new_page(); popup.goto(f'chrome-extension://{ext_id}/extension/popup.html')
     popup.fill('#pass', 'wrong-password-xx'); popup.click('#go')
-    wait(lambda: 'Неверный' in popup.text_content('#msg'), 'wrong password message')
+    # A password miss runs the full key derivation for every vault entry.
+    wait(lambda: 'Неверный' in popup.text_content('#msg'), 'wrong password message', timeout=30)
     popup.fill('#pass', PASSWORD); popup.click('#go')
     wait(lambda: popup.is_visible('#ready'), 'unlocked view')
+    assert popup.is_checked('#autofill') and not popup.is_visible('#autofill'), 'default on, switch in settings only'
     assert 'Ctrl' in popup.text_content('#k-solve') or 'Control' in popup.text_content('#k-solve') or '⌃' in popup.text_content('#k-solve'), popup.text_content('#k-solve')
     if len(sys.argv) > 1:
         popup.set_viewport_size({'width': 280, 'height': 260}); popup.screenshot(path=sys.argv[1] + '/popup.png')
@@ -362,7 +363,7 @@ with sync_playwright() as p:
 
     # A named account's password opens its Polza.ai key: same panel, requests go to Polza.ai only.
     popup.fill('#pass', NAMED_PASSWORD); popup.click('#go')
-    wait(lambda: popup.is_visible('#ready'), 'unlocked with the Polza.ai password')
+    wait(lambda: popup.is_visible('#ready'), 'unlocked with the Polza.ai password', timeout=30)
     wait(lambda: popup.text_content('#route').startswith('api.polza.ai'), 'popup shows Polza.ai')
     assert popup.text_content('#model-label') == 'Модель Polza.ai' and popup.get_attribute('#model', 'placeholder') == 'google/gemini-3.8-flash'
     n = len(requests)
@@ -385,7 +386,7 @@ with sync_playwright() as p:
     popup.click('#refresh-account')
     assert popup.is_checked('#remember'), 'refresh preserves the remembered choice'
     popup.fill('#pass', 'wrong-password-xx'); popup.click('#go')
-    wait(lambda: 'Неверный' in popup.text_content('#msg'), 'wrong refresh password')
+    wait(lambda: 'Неверный' in popup.text_content('#msg'), 'wrong refresh password', timeout=30)
     popup.click('#cancel-refresh')
     wait(lambda: popup.is_visible('#ready'), 'cancel keeps the previous login')
     assert popup.input_value('#pass') == ''
@@ -397,18 +398,32 @@ with sync_playwright() as p:
     vault_path.write_text(json.dumps(entries))
     popup.click('#refresh-account')
     popup.fill('#pass', NAMED_PASSWORD); popup.click('#go')
-    wait(lambda: popup.is_visible('#ready'), 'account refreshed with the correct password')
+    wait(lambda: popup.is_visible('#ready'), 'account refreshed with the correct password', timeout=30)
     assert not popup.is_visible('#refresh-account')
     assert popup.get_attribute('#model', 'placeholder') == 'openai/gpt-6.2-sol'
     assert popup.input_value('#effort') == 'medium'
 
     # Changing preferences on the same sealed account applies to an already unlocked session.
     named['prefs']['polza']['effort'] = 'high'
+    named['prefs']['autofill'] = False
     vault_path.write_text(json.dumps(entries))
     popup.reload()
     wait(lambda: popup.is_visible('#ready'), 'linked account stays unlocked')
     assert not popup.is_visible('#refresh-account')
     assert popup.input_value('#effort') == 'high'
+    popup.click('summary')
+    assert not popup.is_checked('#autofill'), 'updated default applies to existing login'
+    page.check('#t_ans_6406832')
+    new_question(page, 'Ручной ввод')
+    click_in_panel(page, 'go')
+    text = open_answer(page)
+    assert 'Автозаполнение отключено' in text and 'Ответ: совокупность' in text, text
+    assert page.is_checked('#t_ans_6406832'), 'manual selection untouched'
+    popup.check('#autofill')
+    wait(lambda: popup.text_content('#msg') == 'Сохранено.', 'autofill saved')
+    popup.reload()
+    wait(lambda: popup.is_visible('#ready'), 'settings reopened')
+    assert popup.is_checked('#autofill'), 'explicit opt-in survives popup reload'
 
     # Grouped decimals and explicit exponents are safe. An expression or overflow leaves the field alone.
     page.evaluate("""() => {
@@ -438,7 +453,7 @@ with sync_playwright() as p:
     # This computer had its own choices; the account's settings replace them when it is unlocked.
     ctx.service_workers[-1].evaluate("chrome.storage.local.set({model: 'gemini-3.8-flash', effort: 'high'})")
     popup.fill('#pass', RACE_PASSWORD); popup.click('#go')
-    wait(lambda: popup.is_visible('#ready'), 'unlocked the two-key account')
+    wait(lambda: popup.is_visible('#ready'), 'unlocked the two-key account', timeout=30)
     wait(lambda: popup.input_value('#effort') == 'medium', 'account depth shown')
     assert popup.input_value('#model') == '' and popup.get_attribute('#model', 'placeholder') == 'gpt-6.2-sol'
     assert 'Polza.ai: openai/gpt-6.2-sol' in popup.text_content('#race-help'), popup.text_content('#race-help')
@@ -514,6 +529,25 @@ with sync_playwright() as p:
     mode['v'] = 'ok'; mode['api.polza.ai'] = 'ok'
     print('race errors: ok')
 
+    # Disable while both providers are still working. Neither answer can modify the page.
+    assert popup.is_checked('#autofill')
+    lag.update({h: 0.3 for h in ['api.302ai.cn', 'api.302.ai', 'api.polza.ai']})
+    page.check('#t_ans_6406832')
+    new_question(page, 'Отключение во время запроса')
+    press(page, 'Control+Shift+9')
+    # Dispatch the routes without calling pump(), so both responses stay pending until we save.
+    for _ in range(100):
+        if len(held) == 2: break
+        page.wait_for_timeout(50)
+    assert len(held) == 2
+    popup.uncheck('#autofill')
+    popup.wait_for_function("document.querySelector('#msg').textContent === 'Сохранено.'")
+    page.bring_to_front()
+    assert 'Автозаполнение отключено' in open_answer(page)
+    wait(lambda: '✓' in panel(page), 'comparison still shown in manual mode')
+    assert page.is_checked('#t_ans_6406832'), 'neither response replaced the selection'
+    print('manual mode during a two-provider request: ok')
+
     # Turned off in the popup: one provider again, no switch.
     if not popup.is_visible('#race'): popup.click('summary')  # «Дополнительно» may still be open
     popup.uncheck('#race')
@@ -525,6 +559,15 @@ with sync_playwright() as p:
     wait(lambda: popup.is_visible('#unlock'), 'locked again')
     lag.clear(); reply_values.clear()
     print('race switch in the popup: ok')
+
+    # Switch between accounts on the same computer. Each override survives a sign-out.
+    for password, enabled in [(NAMED_PASSWORD, True), (RACE_PASSWORD, False)]:
+        popup.fill('#pass', password); popup.click('#go')
+        wait(lambda: popup.is_visible('#ready'), 'switch account', timeout=30)
+        assert popup.is_checked('#autofill') == enabled, 'account-specific choice'
+        popup.click('#lock')
+        wait(lambda: popup.is_visible('#unlock'), 'locked after switching')
+    print('autofill overrides isolated by account: ok')
 
     # Updates: the popup reports a newer GitHub version, and new files on disk make the extension reload itself.
     # (Here the extension is loaded from the command line, which Chromium disables on reload; a "Load unpacked"

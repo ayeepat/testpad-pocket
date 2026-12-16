@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "TestPad Pocket",
-  "version": "2.6.0",
-  "description": "По вашей команде отправляет текущее задание OnlineTestPad ИИ, показывает решение и заполняет ответ. Не отправляет тест.",
+  "version": "2.6.1",
+  "description": "По вашей команде отправляет задание OnlineTestPad ИИ и показывает решение. Автозаполнение можно включить в настройках.",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
@@ -61,7 +61,7 @@
         "default": "Ctrl+Shift+9",
         "mac": "MacCtrl+Shift+9"
       },
-      "description": "Показать панель, отправить задание ИИ и заполнить ответ"
+      "description": "Показать панель или отправить задание ИИ"
     }
   }
 }

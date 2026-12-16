@@ -1,18 +1,18 @@
 # TestPad Pocket
 
-Расширение для тренировочных заданий OnlineTestPad. По вашей команде отправляет вопрос и рисунки в 302.ai, Polza.ai или оба сервиса, показывает решение и заполняет ответ. Не нажимает «Далее» и «Завершить».
+Расширение для тренировочных заданий OnlineTestPad. По вашей команде отправляет вопрос и рисунки в 302.ai, Polza.ai или оба сервиса и показывает решение. Если включено автозаполнение, вписывает ответ. Не нажимает «Далее» и «Завершить».
 
 - [Установка, вход, действия и устранение неполадок](docs/INSTALL.md)
 - [Матрица совместимости, проверки и памятка администратора](docs/COMPATIBILITY.md)
 - [Сборка, подпись, публикация и обновления](docs/RELEASE.md)
 
-Откройте TestPad Pocket в меню расширений. Пароль вводится только в расширении. В разделе «Дополнительно» можно сменить модель, глубину рассуждения, проверить адрес сервера, отключить второй сервис или выйти. На странице задания используйте «Решить с ИИ» и значок глаза для просмотра решения. Ctrl+Shift+8 показывает или сворачивает панель. Ctrl+Shift+9 на скрытой панели только показывает её; на открытой отправляет вопрос. На Mac используется Control. Проверьте заполненные поля самостоятельно.
+Откройте TestPad Pocket в меню расширений. Пароль вводится только в расширении. В разделе «Дополнительно» можно включить или выключить «Автозаполнение ответов», сменить модель, глубину рассуждения, проверить адрес сервера, отключить второй сервис или выйти. На странице задания используйте «Решить с ИИ» и значок глаза для просмотра решения. Ctrl+Shift+8 показывает или сворачивает панель. Ctrl+Shift+9 на скрытой панели только показывает её, а на открытой отправляет вопрос. На Mac используется Control. Проверьте заполненные поля самостоятельно.
 
 ## Developer reference: providers and accounts
 
 Every password opens one key, and the key decides where requests go: the main 302.ai key, the main Polza.ai key (`google/gemini-3.8-flash` on `api.polza.ai`), or a named account, which is someone's own key on either provider behind their own password. Everything else works the same. The address probe below only applies to 302.ai, because Polza.ai has a single address.
 
-An account can also hold a second key on the other provider (see `--race` below). Then every question goes to both providers at once. The first answer is filled in and shown, and the other one arrives later to compare against: ✓ if the two agree, ✗ if they don't.
+An account can also hold a second key on the other provider (see `--race` below). Then every question goes to both providers at once. The panel shows the first answer and uses it to fill the fields if autofill is enabled. The other answer arrives later for comparison. A ✓ means they agree and a ✗ means they differ.
 
 302.ai has two addresses with the same key: `api.302.ai` (Microsoft Azure) and the mirror `api.302ai.cn` (Alibaba Cloud). In Russia, ISPs let small requests to `api.302.ai` through but freeze bigger ones, so a plain ping can't tell which works. When a test page opens, the extension sends each address a free, keyless probe that moves a 24 KB page down and a 96 KB body up, then uses the first one to finish. The choice lasts 10 minutes. A failed or stalled solve forgets it, and a key the mirror doesn't accept moves the solve to the other address. The popup shows the current server under **Дополнительно**, with a link to check again.
 
@@ -52,7 +52,9 @@ Each run asks for the key and a new password (at least 12 characters), checks th
 
 Run it again any time to change a key or password. With `--name`, it replaces only the account with that name. Without `--name`, it replaces only that provider's main (unnamed) key. Every other entry stays as it is. The extension needs no change for a new account: it tries the typed password on every entry.
 
-### An account's own model
+### Account defaults
+
+Set `prefs.autofill` to `false` to start an account in manual mode. If omitted, autofill starts on. An explicit choice under **Дополнительно → Автозаполнение ответов** persists in this browser profile for that vault entry, including across sign-outs. Re-sealing the entry changes its salt and resets that choice.
 
 An entry in `vault.json` can carry its own model and thinking depth for each provider, in a plain `prefs` field that isn't secret. They're used instead of the defaults on every computer where that password is typed. The main account has GPT‑6.2 Sol at medium on both providers:
 

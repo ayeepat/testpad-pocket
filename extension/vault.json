@@ -77,7 +77,8 @@
       "polza": {
         "model": "openai/gpt-6.2-sol",
         "effort": "medium"
-      }
+      },
+      "autofill": false
     }
   },
   {
@@ -93,7 +94,8 @@
       "polza": {
         "model": "openai/gpt-6.2-sol",
         "effort": "medium"
-      }
+      },
+      "autofill": false
     }
   },
   {
@@ -109,7 +111,25 @@
       "polza": {
         "model": "openai/gpt-6.2-sol",
         "effort": "medium"
-      }
+      },
+      "autofill": false
+    }
+  },
+  {
+    "v": 1,
+    "provider": "polza",
+    "name": "Pavelko",
+    "kdf": "PBKDF2-SHA256",
+    "iterations": 600000,
+    "salt": "WC6xxU/Ioa0Sc4rIERqd3A==",
+    "iv": "rudksKqgnANAwdD2",
+    "data": "6c2gTuBWGX1yqLZKa9maigSbsSC43p7S+d36wG0ycF6CAqSW2SLjpPsAiqENHqbAdXH2Ug==",
+    "prefs": {
+      "polza": {
+        "model": "openai/gpt-6.2-sol",
+        "effort": "medium"
+      },
+      "autofill": false
     }
   }
 ]

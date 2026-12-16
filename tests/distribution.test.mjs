@@ -58,6 +58,16 @@ test('manifest, exact ZIP inventory, CRC, no account labels, no unsealed data',(
   ],{input:archive});
   assert.deepEqual(JSON.parse(listing),runtime);
 });
+test('account autofill defaults survive anonymization and must be booleans',()=>{
+  const [entry]=JSON.parse(files['extension/vault.json']);
+  const example=autofill=>({...entry,name:'Example',prefs:{...entry.prefs,autofill}});
+  for (const enabled of [true,false]) {
+    const [packed]=publicVault([example(enabled)]);
+    assert.equal(packed.prefs.autofill,enabled);
+    assert.ok(!('name' in packed));
+  }
+  for (const invalid of ['false',0,{},null]) assert.throws(()=>publicVault([example(invalid)]));
+});
 test('CRX3 signature, stable ID, tampering, wrong signing key',()=>{
   const key=generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({type:'pkcs8',format:'pem'});
   const archive=zip(files);
