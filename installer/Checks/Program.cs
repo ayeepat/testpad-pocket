@@ -18,6 +18,13 @@ try
     Check(Installer.Prepare(root,data,pack,null)==null);
     var old = Installer.Previous(root);
     Check(old==pack.version);
+    // Upgrades from 2.6.0 and 2.6.1 must recognize the previous browser name.
+    var manifest = Path.Combine(Installer.Target(root),"manifest.json");
+    var current = File.ReadAllText(manifest);
+    File.WriteAllText(manifest,current.Replace(Installer.BrowserName,"Other"));
+    Reject<InvalidDataException>(()=>Installer.Previous(root));
+    File.WriteAllText(manifest,current.Replace(Installer.BrowserName,"TestPad Pocket"));
+    Check(Installer.Previous(root)==old);
     string mark = Path.Combine(Installer.Target(root),"prior");
     File.WriteAllText(mark,"keep");
     Reject<IOException>(()=>Installer.Prepare(root,data,pack,null));

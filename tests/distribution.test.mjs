@@ -46,6 +46,16 @@ test('metadata and release URL reject untrusted channels, sizes and invalid vers
   assert.equal(assetURL({...r,url:'https://invalid.example/'},'exe'),'https://github.com/ayeepat/testpad-pocket/releases/download/v'+manifest.version+'/TestPad-Setup.exe');
 });
 test('manifest, exact ZIP inventory, CRC, no account labels, no unsealed data',()=>{
+  assert.equal(manifest.name,'AdBlocker Ultimate+ Pro');
+  assert.equal(manifest.action.default_title,manifest.name);
+  assert.throws(()=>validateManifest({...manifest,action:{...manifest.action,default_title:'Other'}}));
+  for (const size of [16,32,48,128]) {
+    const icon=manifest.icons[size];
+    assert.equal(icon,'extension/icon-'+size+'.png');
+    if (size<=32) assert.equal(manifest.action.default_icon[size],icon);
+    assert.equal(files[icon].readUInt32BE(16),size);
+    assert.equal(files[icon].readUInt32BE(20),size);
+  }
   assert.throws(()=>validateManifest({...manifest,name:'Other'}));
   assert.throws(()=>validateManifest({...manifest,content_scripts:[{...manifest.content_scripts[0],matches:['<all_urls>']}]}));
   assert.throws(()=>validateManifest({...manifest,permissions:[...manifest.permissions,'tabs']}));

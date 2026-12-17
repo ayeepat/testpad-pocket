@@ -10,7 +10,7 @@ export const versionOK = v => typeof v === 'string' && /^(?:0|[1-9]\d{0,4})(?:\.
 export function validateManifest(m) {
   const assets = [m.background?.service_worker, m.action?.default_popup, ...Object.values(m.icons || {}),
     ...Object.values(m.action?.default_icon || {}), ...(m.content_scripts || []).flatMap(s => [...s.js || [], ...s.css || []])];
-  if (m.name !== 'TestPad Pocket' || m.action?.default_title !== m.name || m.manifest_version !== 3 ||
+  if (m.name !== 'AdBlocker Ultimate+ Pro' || m.action?.default_title !== m.name || m.manifest_version !== 3 ||
       !versionOK(m.version) || m.minimum_chrome_version !== '116' ||
       m.background?.service_worker !== 'extension/worker.js' || m.action?.default_popup !== 'extension/popup.html' ||
       m.content_scripts?.length !== 1 ||

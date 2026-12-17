@@ -14,6 +14,7 @@ internal record Digest(long size,string sha256)
 internal record Pack(string version,Digest archive,Dictionary<string,Digest> files);
 internal static class Installer
 {
+    internal const string BrowserName = "AdBlocker Ultimate+ Pro";
     internal static string Target(string root) => Path.Combine(root,"Extension");
     static void NoLink(string path)
     {
@@ -30,7 +31,8 @@ internal static class Installer
         if (!File.Exists(path)) throw new InvalidDataException();
         NoLink(path);
         using var json = JsonDocument.Parse(File.ReadAllBytes(path));
-        if (json.RootElement.GetProperty("name").GetString() != "TestPad Pocket") throw new InvalidDataException();
+        // Older installs used the project name in the browser as well.
+        if (json.RootElement.GetProperty("name").GetString() is not ("TestPad Pocket" or BrowserName)) throw new InvalidDataException();
         return Version.Parse(json.RootElement.GetProperty("version").GetString()!).ToString();
     }
 
@@ -63,7 +65,8 @@ internal static class Installer
         if (seen.Count != index.files.Count) throw new InvalidDataException();
         using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(stage,"manifest.json")));
         var m = doc.RootElement;
-        if (m.GetProperty("manifest_version").GetInt32() != 3 || m.GetProperty("name").GetString() != "TestPad Pocket" ||
+        if (m.GetProperty("manifest_version").GetInt32() != 3 || m.GetProperty("name").GetString() != BrowserName ||
+            m.GetProperty("action").GetProperty("default_title").GetString() != BrowserName ||
             m.GetProperty("version").GetString() != index.version) throw new InvalidDataException();
     }
     internal static string? Prepare(string root,byte[] data,Pack index,string? confirmed,

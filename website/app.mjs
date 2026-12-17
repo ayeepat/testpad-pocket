@@ -50,7 +50,7 @@ function instructions(kind,folderName) {
       step('folder','Нажмите «Загрузить распакованное расширение» и выберите '+(folderName ? 'папку «'+folderName+'». Не удаляйте её.' : 'папку, в которой лежит manifest.json.'));
     }
   }
-  step('check','Убедитесь, что в списке есть TestPad Pocket. Откройте его в меню расширений и введите свой пароль.');
+  step('check','В меню расширений откройте AdBlocker Ultimate+ Pro с красным значком. Введите пароль TestPad Pocket.');
   $('next').hidden=false;
   $('again').textContent=kind==='folder' ? 'Подготовить другую папку' : 'Скачать повторно';
   $('next-title').focus({preventScroll:true});

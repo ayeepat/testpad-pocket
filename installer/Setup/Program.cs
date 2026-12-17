@@ -79,6 +79,7 @@ sealed class Setup : Form
     {
         stack.Controls.Clear();
         Line("TestPad Pocket   ·   " + pack.version, true);
+        Line("В браузере расширение называется «" + Installer.BrowserName + "». Это помощник для OnlineTestPad. Рекламу он не блокирует.");
         Line("Подготовим файлы для Google Chrome. Расширение вы добавите сами. Режим разработчика и разрешения остаются под вашим контролем.");
         Line("По вашей команде расширение передаёт задание и рисунки OnlineTestPad в 302.ai или Polza.ai (иногда обоим) и показывает решение. Автозаполнение можно отключить. Тест не отправляется.");
         Line("Папка на этом компьютере:\n" + Target);
@@ -121,7 +122,7 @@ sealed class Setup : Form
                 Clipboard.SetText(Manager);
                 MessageBox.Show("Адрес скопирован. В Chrome нажмите Ctrl + L, затем Ctrl + V и Enter.",Text);
             });
-            if (old != null) Line("Если эта папка уже подключена, нажмите «Обновить» на карточке TestPad Pocket. Копия: " + old);
+            if (old != null) Line("Если папка уже подключена, нажмите «Обновить» на карточке TestPad Pocket или «" + Installer.BrowserName + "». Копия: " + old);
             Line("2   Если разрешено, включите «Режим разработчика».");
             Line("3   Нажмите «Загрузить распакованное расширение» и выберите папку Extension. Если Chrome принимает папки, перетащите её отсюда:");
             var folder = ActionButton("▰  Extension    →    Chrome", ShowFolder, true);
