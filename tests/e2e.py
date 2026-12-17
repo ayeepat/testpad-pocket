@@ -198,10 +198,20 @@ with sync_playwright() as p:
         if any(t.url.endswith('/extension/welcome.html') for t in ctx.pages): break
         ctx.pages[0].wait_for_timeout(100)
     assert sum(t.url.endswith('/extension/welcome.html') for t in ctx.pages) == 1, [t.url for t in ctx.pages]
+    page = ctx.new_page(); errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto('https://onlinetestpad.com/ru/test/qa')
+    page.wait_for_timeout(500)
+    assert panel(page) is None, 'no panel before login'
+    press(page, 'Control+Shift+8')
+    press(page, 'Control+Shift+9')
+    page.wait_for_timeout(500)
+    assert panel(page) is None and not requests, 'shortcuts cannot show the panel or send when locked'
     popup = ctx.new_page(); popup.goto(f'chrome-extension://{ext_id}/extension/popup.html')
     popup.fill('#pass', 'wrong-password-xx'); popup.click('#go')
     # A password miss runs the full key derivation for every vault entry.
     wait(lambda: 'Неверный' in popup.text_content('#msg'), 'wrong password message', timeout=30)
+    assert panel(page) is None, 'a wrong password must not show the panel'
     popup.fill('#pass', PASSWORD); popup.click('#go')
     wait(lambda: popup.is_visible('#ready'), 'unlocked view')
     assert popup.is_checked('#autofill') and not popup.is_visible('#autofill'), 'default on, switch in settings only'
@@ -210,10 +220,8 @@ with sync_playwright() as p:
         popup.set_viewport_size({'width': 280, 'height': 260}); popup.screenshot(path=sys.argv[1] + '/popup.png')
     popup.close()  # closing the auth window must not matter
 
-    page = ctx.new_page(); errors = []
-    page.on('pageerror', lambda e: errors.append(str(e)))
-    page.goto('https://onlinetestpad.com/ru/test/qa')
-    wait(lambda: panel(page) is not None and 'TestPad Pocket' in panel(page) and 'Решить с ИИ' in panel(page), 'panel visible with ? button')
+    page.bring_to_front()
+    wait(lambda: panel(page) is not None and 'TestPad Pocket' in panel(page) and 'Решить с ИИ' in panel(page), 'login shows panel without a reload')
     click_in_panel(page, 'go')  # the '?' button
     wait(lambda: page.is_checked('#t_ans_6406831'), 'correct radio checked')
     assert 'Ответ: совокупность' in open_answer(page), 'answer shown after clicking the eye'
@@ -352,18 +360,26 @@ with sync_playwright() as p:
     wait(lambda: page.is_checked('#t_ans_6406831'), 'still unlocked after restart')
     assert len(requests)==n+1, 'one request per shortcut even after reinjection'
     print('restart + double injection: exactly one request')
+    other = ctx.new_page(); other.goto('https://onlinetestpad.com/ru/test/qa2')
+    wait(lambda: panel(other) is not None, 'panel visible in second tab')
     popup = ctx.new_page(); popup.goto(f'chrome-extension://{ext_id}/extension/popup.html')
     wait(lambda: popup.is_visible('#ready'), 'popup shows unlocked')
     popup.click('summary'); popup.click('#lock')
     wait(lambda: popup.is_visible('#unlock'), 'locked again')
-    new_question(page,'После выхода')
-    time.sleep(0.3); press(page,'Control+Shift+9')
-    assert 'заблокировано' in open_answer(page).lower(), 'locked message'
-    print('restart persistence + sign-out: ok')
+    wait(lambda: panel(page) is None and panel(other) is None, 'sign-out removes both panels')
+    n = len(requests)
+    press(page, 'Control+Shift+9')
+    press(other, 'Control+Shift+8')
+    other.wait_for_timeout(500)
+    assert panel(page) is None and panel(other) is None and len(requests) == n
+    print('restart persistence + sign-out across tabs: ok')
 
     # A named account's password opens its Polza.ai key: same panel, requests go to Polza.ai only.
     popup.fill('#pass', NAMED_PASSWORD); popup.click('#go')
     wait(lambda: popup.is_visible('#ready'), 'unlocked with the Polza.ai password', timeout=30)
+    wait(lambda: panel(page) is not None and panel(other) is not None, 'sign-in restores both panels')
+    assert not done(page), 'previous session answers cleared'
+    other.close()
     wait(lambda: popup.text_content('#route').startswith('api.polza.ai'), 'popup shows Polza.ai')
     assert popup.text_content('#model-label') == 'Модель Polza.ai' and popup.get_attribute('#model', 'placeholder') == 'google/gemini-3.8-flash'
     n = len(requests)

@@ -149,16 +149,31 @@ chrome.runtime.onConnect.addListener(port => {
   });
 });
 
+// Only share visibility and sign-in state with test tabs. Keep both stores private.
+async function panelState() {
+  const [session, local] = await Promise.all([
+    chrome.storage.session.get('apiKey'), chrome.storage.local.get(['apiKey', 'hidden']),
+  ]);
+  return {unlocked: !!(session.apiKey || local.apiKey), hidden: local.hidden === true};
+}
+
+chrome.storage.onChanged.addListener(async (changes, area) => {
+  if (area !== 'local' && area !== 'session') return;
+  if (!changes.apiKey && !changes.hidden) return;
+  for (const tab of await chrome.tabs.query({url: OTP_TABS}))
+    chrome.tabs.sendMessage(tab.id, {refreshPanel: true, sessionChanged: !!changes.apiKey}).catch(() => {});
+});
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg.panel && sender.tab && sender.frameId === 0 && OTP_URL.test(sender.url || '')) {
     (async () => {
-      if (typeof msg.hidden === 'boolean') {
+      const state = await panelState();
+      if (state.unlocked && typeof msg.hidden === 'boolean') {
         await chrome.storage.local.set({hidden: msg.hidden});
-        for (const tab of await chrome.tabs.query({url: OTP_TABS}))
-          chrome.tabs.sendMessage(tab.id, {panelHidden: msg.hidden}).catch(() => {});
+        state.hidden = msg.hidden;
       }
-      reply(await chrome.storage.local.get('hidden'));
-    })();
+      return state;
+    })().then(reply, () => reply({unlocked: false}));
     return true;
   }
   if (msg.warm && sender.tab && sender.frameId === 0 && OTP_URL.test(sender.url || '')) {

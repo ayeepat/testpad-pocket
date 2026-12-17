@@ -3,7 +3,9 @@
   // One isolated-world controller per document prevents duplicate panels and paid requests.
   if (globalThis.__testPadPocketActive) return;
   globalThis.__testPadPocketActive = true;
-  let hidden = true;            // whole panel (hotkey); until storage answers, show nothing
+  let unlocked = false;         // wait for the worker to confirm a valid session
+  let hidden = true;            // the user's independent hide/show preference
+  let stateRequest = 0;
   let reveal = false;           // eye: answer opens only when clicked; every new answer starts folded
   let shownKey = '';            // question signature the output belongs to
   let job = null;               // {key, port, timer}
@@ -96,8 +98,8 @@ output:empty,output[hidden]{display:none}
 
   function place() {
     if (!chrome.runtime?.id) return teardown();
-    const root = otp.current();
-    if (hidden || !root) { if (host.isConnected) host.remove(); return; }
+    const root = unlocked && !hidden && otp.current();
+    if (!root) { if (host.isConnected) host.remove(); return; }
     if (root !== lastRoot || dirty) {
       lastRoot = root; dirty = false;
       const key = otp.read(root).key;
@@ -127,12 +129,11 @@ output:empty,output[hidden]{display:none}
   }
 
   async function solve() {
+    if (!unlocked) return;
     const root = otp.current();
     if (!root) return;
     if (hidden) {
-      hidden = false;
-      await chrome.runtime.sendMessage({panel:true, hidden:false});
-      place();
+      await syncPanel(false);
       return; // first shortcut restores the panel; require a new, visible action to send
     }
     if (!host.isConnected) return;
@@ -184,19 +185,53 @@ output:empty,output[hidden]{display:none}
     last[name] = {time:now, source};
     fn();
   }
-  const toggle = () => chrome.runtime.sendMessage({panel:true, hidden: !hidden});
+  function resetSession() {
+    stateRequest++;
+    unlocked = false;
+    host.remove();
+    if (job) {
+      clearTimeout(job.timer);
+      job.port?.disconnect();
+      job = null;
+    }
+    results.clear();
+    shownKey = '';
+    reveal = false;
+    dirty = true;
+    render();
+  }
+
+  async function syncPanel(nextHidden) {
+    const request = ++stateRequest;
+    const state = await chrome.runtime.sendMessage({panel: true, hidden: nextHidden}).catch(() => null);
+    if (request !== stateRequest) return; // a newer sign-in or sign-out superseded this reply
+    if (!state?.unlocked) return resetSession();
+    if (!unlocked) chrome.runtime.sendMessage({warm: true}).catch(() => {});
+    unlocked = true;
+    hidden = state.hidden;
+    place();
+  }
+
+  const toggle = () => syncPanel(!hidden);
   const onCommand = msg => {
-    if (typeof msg.panelHidden === 'boolean') { hidden = msg.panelHidden; place(); }
+    if (msg.refreshPanel) {
+      if (msg.sessionChanged) resetSession();
+      syncPanel();
+      return;
+    }
+    if (!unlocked) return;
     if (msg.command === 'toggle-panel') once('toggle', toggle);
     if (msg.command === 'solve') once('solve', solve);
   };
 
-  chrome.runtime.sendMessage({panel:true}).then(s => { hidden = s.hidden === true; render(); place(); });
-  chrome.runtime.sendMessage({warm: true}).catch(() => {}); // pick the 302.ai address before the first "?"
   chrome.runtime.onMessage.addListener(onCommand);
+  syncPanel();
+  // A tab restored from the back/forward cache may have missed a sign-out.
+  addEventListener('pagehide', e => { if (e.persisted) resetSession(); }, {signal: life.signal});
+  addEventListener('pageshow', e => { if (e.persisted) syncPanel(); }, {signal: life.signal});
   // Fallback when the browser shortcut is taken or unassigned on this PC.
   addEventListener('keydown', e => {
-    if (!e.isTrusted || e.repeat || !e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey) return;
+    if (!unlocked || !e.isTrusted || e.repeat || !e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey) return;
     if (!chrome.runtime?.id) return teardown();
     if (e.code === 'Digit8') { e.preventDefault(); e.stopPropagation(); once('toggle', toggle, 'page'); }
     if (e.code === 'Digit9') { e.preventDefault(); e.stopPropagation(); once('solve', solve, 'page'); }
