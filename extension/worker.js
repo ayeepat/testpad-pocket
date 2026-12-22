@@ -276,9 +276,14 @@ chrome.alarms.get('disk-check').then(a => { if (!a) chrome.alarms.create('disk-c
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'disk-check') reloadIfChanged(); });
 
 chrome.runtime.onInstalled.addListener(async ({reason}) => {
-  if (reason === 'install') await chrome.tabs.create({url: asset('welcome.html')});
-  if (reason === 'update') chrome.storage.local.set({updatedTo: chrome.runtime.getManifest().version});
   if (reason !== 'update' && reason !== 'install') return;
+  // Loading an unpacked extension at startup can fire "install" again in the same profile.
+  if (reason === 'update') {
+    await chrome.storage.local.set({welcomeShown: true, updatedTo: chrome.runtime.getManifest().version});
+  } else if (!(await chrome.storage.local.get('welcomeShown')).welcomeShown) {
+    await chrome.tabs.create({url: asset('welcome.html')});
+    await chrome.storage.local.set({welcomeShown: true});
+  }
   const files = chrome.runtime.getManifest().content_scripts[0].js;
   for (const tab of await chrome.tabs.query({url: OTP_TABS})) {
     chrome.scripting.executeScript({target: {tabId: tab.id}, files}).catch(() => {});

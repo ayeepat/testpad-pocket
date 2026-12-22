@@ -361,9 +361,9 @@ with sync_playwright() as p:
     # Browser restart: the unlock must survive.
     ctx, ext_id = launch(p, profile)
     mode['v'] = 'ok'
-    assert not any(t.url.endswith('/extension/welcome.html') for t in ctx.pages), 'no welcome on restart'
     page = ctx.new_page(); page.goto('https://onlinetestpad.com/ru/test/qa')
     wait(lambda: panel(page) is not None, 'panel visible after restart')
+    assert not any(t.url.endswith('/extension/welcome.html') for t in ctx.pages), 'no welcome on restart'
     # Restored tabs can also receive the onInstalled injection. It must be idempotent.
     ctx.service_workers[-1].evaluate('''async () => {
         const tabs=await chrome.tabs.query({url:'https://onlinetestpad.com/*'});
