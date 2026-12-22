@@ -2,6 +2,8 @@
 
 Расширение для тренировочных заданий OnlineTestPad. По вашей команде отправляет вопрос и рисунки в 302.ai, Polza.ai или оба сервиса и показывает решение. Если включено автозаполнение, вписывает ответ. Не нажимает «Далее» и «Завершить».
 
+**Установка из ZIP.** Скачайте [TestPad.zip из последнего выпуска](https://github.com/ayeepat/testpad-pocket/releases/latest/download/TestPad.zip) и извлеките всё в отдельную пустую папку `TestPad`. Включите режим разработчика на `chrome://extensions`, нажмите «Загрузить распакованное расширение» и выберите эту папку. С версии 2.6.3 файл `manifest.json` лежит рядом с `popup.html`. Если работаете с исходниками GitHub, можно подключить либо папку `extension`, либо корень проекта. Выберите один вариант.
+
 - [Установка, вход, действия и устранение неполадок](docs/INSTALL.md)
 - [Матрица совместимости, проверки и памятка администратора](docs/COMPATIBILITY.md)
 - [Сборка, подпись, публикация и обновления](docs/RELEASE.md)
@@ -65,6 +67,6 @@ An entry in `vault.json` can carry its own model and thinking depth for each pro
 }
 ```
 
-To change the account defaults, edit `prefs` and publish the update with a higher version in `manifest.json`. Existing popup overrides still apply. Older saved logins need the password once under **Обновить настройки аккаунта**. The seal tool keeps `prefs` when it re-seals an account. Signing in again with an account that has its own defaults clears the earlier model and depth overrides.
+To change the account defaults, edit `prefs` and publish the update with a higher version in both `manifest.json` and `extension/manifest.json`. Existing popup overrides still apply. Older saved logins need the password once under **Обновить настройки аккаунта**. The seal tool keeps `prefs` when it re-seals an account. Signing in again with an account that has its own defaults clears the earlier model and depth overrides.
 
 `--race polza` asks for an account's password, finds the account that password opens, and adds a Polza.ai key to it (`--race 302` adds a 302.ai key to a Polza.ai account). The account keeps its own key and password. The new key is checked with Polza.ai first, and it's encrypted with the same password. Changing that account's main key later with the same password keeps the second key. A new password drops it, and the tool says so. After pushing, type the password into the extension again so it picks up the second key.

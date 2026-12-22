@@ -1,8 +1,9 @@
-import {readFileSync, writeFileSync, mkdirSync, lstatSync, existsSync} from 'node:fs';
+import {readFileSync, writeFileSync, mkdirSync, lstatSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {isDeepStrictEqual} from 'node:util';
 import {signCrx} from './crx.mjs';
 import {runtime,validateManifest} from '../website/files.mjs';
 
@@ -48,17 +49,23 @@ export function zip(files) {
 
 export function payload() {
   if (!lstatSync('extension').isDirectory()) throw Error('Expected an extension folder');
-  const files = Object.fromEntries(runtime.map(path => {
+  const files = Object.fromEntries(runtime.map(name => {
+    const path = 'extension/'+name;
     if (!lstatSync(path).isFile()) throw Error('Expected runtime file: '+path);
     let data = readFileSync(path);
     if (!data.length || data.length > 4<<20) throw Error('Invalid size: '+path);
-    if (path.endsWith('/vault.json')) data = Buffer.from(JSON.stringify(publicVault(JSON.parse(data))));
+    if (name === 'vault.json') data = Buffer.from(JSON.stringify(publicVault(JSON.parse(data))));
     if (/\.(js|json|html)$/.test(path) && /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-|pza_)[\w-]{20,}|github_pat_|ghp_[A-Za-z0-9]{20,}/.test(data.toString()))
       throw Error('Possible credential in '+path);
-    return [path,data];
+    return [name,data];
   }));
   const manifest = JSON.parse(files['manifest.json']);
   validateManifest(manifest);
+  // Loading a GitHub source archive from its root must resolve the same files as loading extension/.
+  const expectedRoot = JSON.parse(files['manifest.json'], (_,value) =>
+    runtime.includes(value) ? 'extension/'+value : value);
+  if (!lstatSync('manifest.json').isFile() || !isDeepStrictEqual(expectedRoot, JSON.parse(readFileSync('manifest.json'))))
+    throw Error('Keep manifest.json and extension/manifest.json in sync, with extension/ paths only at the root');
   return {files,manifest};
 }
 
@@ -69,7 +76,7 @@ export function build(dir='dist') {
   mkdirSync(dir,{recursive:true});
   const archive = zip(files);
   const checks = Object.fromEntries(runtime.map(k=>[k,info(files[k])]));
-  if (process.env.RELEASE_TAG && process.env.APPROVED_VAULT_SHA256 !== checks['extension/vault.json'].sha256)
+  if (process.env.RELEASE_TAG && process.env.APPROVED_VAULT_SHA256 !== checks['vault.json'].sha256)
     throw Error('An owner must review the encrypted public vault and authorize its SHA-256 before release');
   let signed = null;
   if (process.env.CRX_EXTENSION_ID && !process.env.CRX_PRIVATE_KEY)

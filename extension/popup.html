@@ -27,18 +27,18 @@
 <h1 id="title"><span class="dot"></span><span id="state">TestPad Pocket</span></h1>
 
 <small>TestPad Pocket для OnlineTestPad · <a href="welcome.html" target="_blank">Справка</a></small>
-<form id="unlock" hidden>
+<form id="unlock">
   <label for="pass">Пароль</label>
   <input id="pass" type="password" autocomplete="current-password" required autofocus>
   <label class="row"><input id="remember" type="checkbox" checked> Запомнить на этом компьютере</label>
-  <button id="go">Открыть</button>
+  <button id="go" disabled>Открыть</button>
   <button id="cancel-refresh" class="ghost" type="button" hidden>Отмена</button>
 </form>
 
 <div id="ready" hidden>
   <small>Откройте задание OnlineTestPad. Вкладку и это окно можно закрыть.</small>
   <button id="refresh-account" class="ghost" type="button" hidden>Обновить настройки аккаунта</button>
-  <div class="keys">
+  <div class="keys" id="shortcuts" hidden>
     <div><span>Решить</span><span id="k-solve"></span></div>
     <div><span>Показать / скрыть</span><span id="k-toggle"></span></div>
   </div>
@@ -58,7 +58,7 @@
     <button id="lock" class="ghost" type="button">Выйти на этом компьютере</button>
   </details>
 </div>
-<output id="msg" role="status"></output>
+<output id="msg" role="status">Если кнопка не работает, обновите расширение в меню браузера.</output>
 <small id="ver"></small>
 <script type="module" src="popup.js"></script>
 </html>

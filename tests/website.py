@@ -64,17 +64,18 @@ with sync_playwright() as p:
         page.wait_for_selector('#error:has-text("не пуста")')
         page.evaluate("""window.wrote=[];
         window.showDirectoryPicker=async()=>({
-          name:'Папка для решения',async *keys(){},async getDirectoryHandle(){return this},
+          name:'Папка для решения',async *keys(){},
           async getFileHandle(name){let data;return {
           async createWritable(){return {async write(b){data=b;wrote.push(name)},async close(){}}},
           async getFile(){return new Blob([data])}
         }} }); void 0""")
         page.click('#primary');page.wait_for_selector('#next:visible')
-        assert page.evaluate("wrote.length===14 && wrote.at(-1)==='manifest.json'")
+        assert page.evaluate("wrote.length===14 && wrote.every(name=>!name.includes('/')) && wrote.at(-1)==='manifest.json'")
         assert 'Папка для решения' in page.text_content('#steps')
         if not page.locator('#others').evaluate('(el)=>el.open'): page.click('#others summary')
         download('#alternatives button:has-text("ZIP")','zip')
     else: download('#primary','zip')
+    assert 'manifest.json' in page.text_content('#steps') and 'папку TestPad' in page.text_content('#steps')
     change('windows','edge','x64')
     assert 'Windows' not in page.text_content('#primary')
     change('other','other')

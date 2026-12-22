@@ -45,13 +45,17 @@ test('metadata and release URL reject untrusted channels, sizes and invalid vers
     assert.throws(()=>parseRelease({...r,...changes}));
   assert.equal(assetURL({...r,url:'https://invalid.example/'},'exe'),'https://github.com/ayeepat/testpad-pocket/releases/download/v'+manifest.version+'/TestPad-Setup.exe');
 });
-test('manifest, exact ZIP inventory, CRC, no account labels, no unsealed data',()=>{
+test('flat ZIP, root manifest, exact inventory, CRC, no account labels, no unsealed data',()=>{
   assert.equal(manifest.name,'AdBlocker Ultimate+ Pro');
   assert.equal(manifest.action.default_title,manifest.name);
+  assert.equal(manifest.action.default_popup,'popup.html');
+  assert.equal(manifest.background.service_worker,'worker.js');
+  assert.deepEqual(manifest.content_scripts[0].js,['question.js','panel.js']);
+  assert.throws(()=>validateManifest({...manifest,action:{...manifest.action,default_popup:'extension/popup.html'}}));
   assert.throws(()=>validateManifest({...manifest,action:{...manifest.action,default_title:'Other'}}));
   for (const size of [16,32,48,128]) {
     const icon=manifest.icons[size];
-    assert.equal(icon,'extension/icon-'+size+'.png');
+    assert.equal(icon,'icon-'+size+'.png');
     if (size<=32) assert.equal(manifest.action.default_icon[size],icon);
     assert.equal(files[icon].readUInt32BE(16),size);
     assert.equal(files[icon].readUInt32BE(20),size);
@@ -61,15 +65,18 @@ test('manifest, exact ZIP inventory, CRC, no account labels, no unsealed data',(
   assert.throws(()=>validateManifest({...manifest,permissions:[...manifest.permissions,'tabs']}));
   assert.throws(()=>validateManifest({...manifest,background:{service_worker:'elsewhere'}}));
   assert.throws(()=>publicVault([{apiKey:'value'}]));
-  assert.equal(JSON.parse(files['extension/vault.json']).some(e=>'name' in e),false);
+  assert.equal(JSON.parse(files['vault.json']).some(e=>'name' in e),false);
   const archive=zip(files);assert.ok(archive.equals(zip(files)));
   const listing=execFileSync(process.platform==='win32'?'python':'python3',['-I','-c',
     'import io,sys,json,zipfile;z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()));assert z.testzip() is None;print(json.dumps(z.namelist()))'
   ],{input:archive});
-  assert.deepEqual(JSON.parse(listing),runtime);
+  const names=JSON.parse(listing);
+  assert.deepEqual(names,runtime);
+  assert.ok(names.includes('manifest.json'));
+  assert.ok(names.every(name=>!/[\\/]/.test(name)));
 });
 test('account autofill defaults survive anonymization and must be booleans',()=>{
-  const [entry]=JSON.parse(files['extension/vault.json']);
+  const [entry]=JSON.parse(files['vault.json']);
   const example=autofill=>({...entry,name:'Example',prefs:{...entry.prefs,autofill}});
   for (const enabled of [true,false]) {
     const [packed]=publicVault([example(enabled)]);
@@ -94,18 +101,18 @@ test('browser folder: verify before writing, never merge, no manifest on interru
   await assert.rejects(()=>verifyFolder(data.subarray(2),r));
   await assert.rejects(()=>verifyFolder(data,{...r,version:'0.0.1'}));
   const order=[];
-  const mock=(prefix='',fail=false)=>({
+  const mock=(failOn)=>({
     async *keys(){},
-    async getDirectoryHandle(name){assert.equal(name,'extension');return mock(name+'/',fail);},
     async getFileHandle(name) {
       let contents;
-      return {async createWritable(){return {async write(value){if(fail)throw Error('interrupted');contents=value;order.push(prefix+name);},async close(){},async abort(){}};},
+      return {async createWritable(){return {async write(value){if(name===failOn)throw Error('interrupted');contents=value;order.push(name);},async close(){},async abort(){}};},
         async getFile(){return new Blob([contents]);}};
     }
   });
   await assert.rejects(()=>prepareFolder({async *keys(){yield 'work';}},verified),/не пуста/);
-  await assert.rejects(()=>prepareFolder(mock('',true),verified),/interrupted/);
-  assert.equal(order.length,0);
+  await assert.rejects(()=>prepareFolder(mock('vault.json'),verified),/interrupted/);
+  assert.ok(order.length>0 && !order.includes('manifest.json'));
+  order.length=0;
   await prepareFolder(mock(),verified);
   assert.deepEqual(order,[...runtime.slice(1),'manifest.json']);
 });

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AdBlocker Ultimate+ Pro",
-  "version": "2.6.2",
+  "version": "2.6.3",
   "description": "TestPad Pocket — помощник для OnlineTestPad. По вашей команде отправляет задание ИИ и показывает решение. Рекламу не блокирует.",
   "minimum_chrome_version": "116",
   "permissions": [

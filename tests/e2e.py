@@ -70,6 +70,7 @@ requests, mode = [], {'v': 'ok', 'api.302ai.cn': 'ok', 'api.302.ai': 'ok', 'api.
 # Race tests: a host listed in lag answers after that many seconds, with its own values. Handlers run on
 # this thread, so a sleep would hold the other host too: replies wait in `held` and pump() sends them.
 lag, reply_values, held = {}, {}, []
+stalled = []
 GATEWAY_401 = '{"error":{"err_code":-10001,"message":"Missing 302 Apikey"}}'
 LANDING = '<html>' + 'x' * 24000 + '</html>'
 
@@ -79,7 +80,7 @@ def api(route):
     req = route.request
     host = req.url.split('/')[2]
     state = mode[host]
-    if state == 'throttled': return  # never answered
+    if state == 'throttled': return stalled.append(route)
     if state == 'down': return route.abort('connectionreset')
     auth = req.headers.get('authorization')
     if not auth:  # the route probe: landing page down, junk body up, no key sent
@@ -207,7 +208,19 @@ with sync_playwright() as p:
     press(page, 'Control+Shift+9')
     page.wait_for_timeout(500)
     assert panel(page) is None and not requests, 'shortcuts cannot show the panel or send when locked'
-    popup = ctx.new_page(); popup.goto(f'chrome-extension://{ext_id}/extension/popup.html')
+    popup = ctx.new_page()
+    popup.on('pageerror', lambda e: errors.append(str(e)))
+    # A worker that misses the initial status request can still accept the password.
+    popup.add_init_script("""{
+        const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+        let missed = false;
+        chrome.runtime.sendMessage = message => {
+            if (message.account && !missed) { missed = true; return Promise.resolve(undefined); }
+            return send(message);
+        };
+    }""")
+    popup.goto(f'chrome-extension://{ext_id}/extension/popup.html')
+    popup.wait_for_selector('#msg:has-text("не отвечает")')
     popup.fill('#pass', 'wrong-password-xx'); popup.click('#go')
     # A password miss runs the full key derivation for every vault entry.
     wait(lambda: 'Неверный' in popup.text_content('#msg'), 'wrong password message', timeout=30)
@@ -267,7 +280,7 @@ with sync_playwright() as p:
     print('hide/show + hidden solve blocked: ok')
 
     # A picture that never loads must not freeze the solve (it used to wait forever).
-    ctx.route('https://onlinetestpad.com/never.png', lambda r: None)  # never answered
+    ctx.route('https://onlinetestpad.com/never.png', lambda r: stalled.append(r))
     page.evaluate("""document.querySelector('.qtext').insertAdjacentHTML('beforeend', '<img src="https://onlinetestpad.com/never.png" width="200" height="100" style="display:block">')""")
     page.evaluate("document.querySelector('#t_ans_6406831').checked = false")
     t0 = time.time(); press(page,'Control+Shift+9')
@@ -339,6 +352,9 @@ with sync_playwright() as p:
     both('ok', 'ok')
     print('host routing: ok')
     assert not errors, errors
+    # Finish deliberately stalled mocks before closing the profile.
+    for r in stalled: r.abort()
+    stalled.clear()
     ctx.unroute_all(behavior='ignoreErrors')
     ctx.close()
 

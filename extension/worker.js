@@ -6,7 +6,9 @@ let active = 0; // solves in flight; never self-reload during one
 const OTP_URL = /^https:\/\/(?:[\w-]+\.)*onlinetestpad\.com\//i;
 const KEYS = ['apiKey', 'provider', 'raceKey', 'raceProvider', 'prefs', 'vaultSalt'];
 
-const loadVault = () => fetch(chrome.runtime.getURL('extension/vault.json'), {cache: 'no-store'})
+// The worker and assets are siblings in both the source tree and the flat release.
+const asset = name => new URL(name, import.meta.url).href;
+const loadVault = () => fetch(asset('vault.json'), {cache: 'no-store'})
   .then(r => r.ok ? r.json() : null).catch(() => null);
 
 async function account() {
@@ -21,9 +23,9 @@ async function account() {
   const prefs = entry ? entry.prefs : saved.prefs;
   // The packaged vault omits names. Scope each explicit choice to its seal, even on shared PCs.
   const autofillKey = 'autofill:' + (saved.vaultSalt || 'legacy');
-  const local = await chrome.storage.local.get(autofillKey);
+  const local = await chrome.storage.local.get([autofillKey, 'model', 'effort', 'raceOff']);
   const autofill = local[autofillKey] ?? prefs?.autofill ?? true;
-  return {...saved, remembered: !temp.apiKey, prefs, autofill, autofillKey,
+  return {...saved, remembered: !temp.apiKey, prefs, autofill, autofillKey, local,
     needsPassword: !saved.vaultSalt || (!!vault && !entry)};
 }
 
@@ -33,7 +35,7 @@ async function account() {
 async function creds() {
   const s = await account();
   if (!s) return null;
-  const {raceOff} = await chrome.storage.local.get('raceOff');
+  const {raceOff} = s.local;
   const c = {key: s.apiKey, provider: s.provider || '302', prefs: s.prefs,
     autofill: s.autofill, autofillKey: s.autofillKey};
   if (s.raceKey && !raceOff) c.race = {key: s.raceKey, provider: s.raceProvider};
@@ -69,7 +71,7 @@ async function hostOrder() {
 let formulaCache = null;
 async function formula() {
   if (formulaCache) return formulaCache;
-  const blob = await (await fetch(chrome.runtime.getURL('extension/formula.jpg'))).blob();
+  const blob = await (await fetch(asset('formula.jpg'))).blob();
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -184,15 +186,20 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg.account) {
     account().then(s => reply(s ? {unlocked: true, remembered: s.remembered, provider: s.provider,
       raceProvider: s.raceProvider, prefs: s.prefs, needsPassword: s.needsPassword,
-      autofill: s.autofill, autofillKey: s.autofillKey} : {}));
+      autofill: s.autofill, autofillKey: s.autofillKey, model: s.local.model, effort: s.local.effort,
+      raceOff: s.local.raceOff} : {unlocked: false}), () => reply(null));
     return true;
   }
   if (msg.unlock) {
     (async () => {
       const vault = await loadVault();
-      if (!vault) return {error: 'В папке расширения нет extension/vault.json. Загрузите расширение заново с ayeepat.com/a.'};
+      if (!vault) return {error: 'Не удалось прочитать vault.json. Загрузите расширение заново с ayeepat.com/a.'};
+      let opened;
       try {
-        const {credentials, entry} = await openAccount(vault, msg.unlock.password);
+        opened = await openAccount(vault, msg.unlock.password);
+      } catch (err) { return {error: err.message === 'wrong-password' ? 'Неверный пароль.' : 'Хранилище повреждено.'}; }
+      try {
+        const {credentials, entry} = opened;
         const {key, provider: id, race, prefs} = credentials;
         // A model name typed for one provider means nothing on the other; an account with its own
         // settings brings them along, so this computer's earlier choices give way.
@@ -204,7 +211,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
           .set({apiKey: key, provider: id, vaultSalt: entry.salt,
             ...(race && {raceKey: race.key, raceProvider: race.provider}), ...(prefs && {prefs})});
         return {ok: true};
-      } catch (err) { return {error: err.message === 'wrong-password' ? 'Неверный пароль.' : 'Хранилище повреждено.'}; }
+      } catch { return {error: 'Не удалось сохранить вход. Проверьте доступ к хранилищу браузера.'}; }
     })().then(reply);
     return true;
   }
@@ -215,17 +222,18 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       if (!c?.race) return main;
       const other = c.race.provider === '302' ? (await route(msg.route.fresh)).host : provider(c.race.provider).hosts[0];
       return {...main, also: other};
-    })().then(reply);
+    })().then(reply, () => reply(null));
     return true;
   }
-  if (msg.checkUpdate) { checkUpdate().then(reply); return true; }
+  if (msg.checkUpdate) { checkUpdate().then(reply, () => reply(null)); return true; }
   if (msg.lock) {
-    Promise.all([chrome.storage.local.remove(KEYS), chrome.storage.session.remove(KEYS)]).then(() => reply({ok: true}));
+    Promise.all([chrome.storage.local.remove(KEYS), chrome.storage.session.remove(KEYS)])
+      .then(() => reply({ok: true}), () => reply(null));
     return true;
   }
 });
 
-chrome.commands.onCommand.addListener(async (command, tab) => {
+chrome.commands?.onCommand?.addListener(async (command, tab) => {
   const target = tab?.id ? tab : (await chrome.tabs.query({active: true, lastFocusedWindow: true}))[0];
   if (target?.id) chrome.tabs.sendMessage(target.id, {command}).catch(() => {});
 });
@@ -268,10 +276,11 @@ chrome.alarms.get('disk-check').then(a => { if (!a) chrome.alarms.create('disk-c
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'disk-check') reloadIfChanged(); });
 
 chrome.runtime.onInstalled.addListener(async ({reason}) => {
-  if (reason === 'install') await chrome.tabs.create({url: chrome.runtime.getURL('extension/welcome.html')});
+  if (reason === 'install') await chrome.tabs.create({url: asset('welcome.html')});
   if (reason === 'update') chrome.storage.local.set({updatedTo: chrome.runtime.getManifest().version});
   if (reason !== 'update' && reason !== 'install') return;
+  const files = chrome.runtime.getManifest().content_scripts[0].js;
   for (const tab of await chrome.tabs.query({url: OTP_TABS})) {
-    chrome.scripting.executeScript({target: {tabId: tab.id}, files: ['extension/question.js', 'extension/panel.js']}).catch(() => {});
+    chrome.scripting.executeScript({target: {tabId: tab.id}, files}).catch(() => {});
   }
 });

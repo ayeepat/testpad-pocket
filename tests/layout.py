@@ -8,10 +8,8 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 shots = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 tmp = Path(tempfile.mkdtemp(prefix='tpp-layout-')); ext = tmp / 'ext'
-shutil.copytree(ROOT / 'extension', ext / 'extension')
-shutil.copy2(ROOT / 'manifest.json', ext)
-(ext / 'extension/vault.json').unlink(missing_ok=True)
-subprocess.run(['node', str(ROOT / 'tools/seal.mjs'), '--no-check', '--out', str(ext / 'extension/vault.json')],
+shutil.copytree(ROOT / 'extension', ext, ignore=shutil.ignore_patterns('vault.json'))
+subprocess.run(['node', str(ROOT / 'tools/seal.mjs'), '--no-check', '--out', str(ext / 'vault.json')],
                env={'PATH': os.environ['PATH'], 'API_302_KEY': 'sk-x', 'VAULT_PASSWORD': 'layout-password'}, check=True, capture_output=True)
 form = re.search(r'<form id="testform".*?</form>', (ROOT / 'tests/fixtures/onlinetestpad.html').read_text(), re.S).group(0)
 tile = lambda t, h: f'<div class="tile" style="height:{h}px"><small>РЕКЛАМА</small><b>{t}</b></div>'
@@ -53,7 +51,7 @@ with sync_playwright() as p:
     ctx.route('https://api.302ai.cn/**', api)
     w = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
     eid = w.url.split('/')[2]
-    pop = ctx.new_page(); pop.goto(f'chrome-extension://{eid}/extension/popup.html')
+    pop = ctx.new_page(); pop.goto(f'chrome-extension://{eid}/popup.html')
     pop.fill('#pass', 'layout-password'); pop.click('#go'); pop.wait_for_selector('#ready', state='visible'); pop.close()
     for name, (wd, ht) in {'laptop-1366x768': (1366, 768), 'fullhd-1920x1080': (1920, 1080), 'qhd-2560x1440': (2560, 1440)}.items():
         page = ctx.new_page(); page.set_viewport_size({'width': wd, 'height': ht})

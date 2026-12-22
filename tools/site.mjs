@@ -69,7 +69,7 @@ if (process.argv.includes('--portfolio')) {
       readFileSync(parent+'/CNAME','utf8').trim()!=='ayeepat.com') throw Error('Wrong site checkout or CNAME');
   const target=parent+'/a';
   const authorized=process.argv.includes('--public-release');
-  if (authorized && (process.env.APPROVED_VAULT_SHA256!==hash(files['extension/vault.json']) ||
+  if (authorized && (process.env.APPROVED_VAULT_SHA256!==hash(files['vault.json']) ||
       process.env.RELEASE_TAG!=='v'+version || !hasExe))
     throw Error('Publishing requires the approved vault digest, exact tag and complete installer');
   // Only touch our own generated route. Do not follow a pre-existing link or replace an unrelated site.

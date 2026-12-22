@@ -84,17 +84,14 @@ export async function prepareFolder(folder,files) {
   // Never merge into an existing tree, and write manifest last so partial output isn't loadable.
   for await (const _ of folder.keys()) throw Error('Папка не пуста. Создайте отдельную пустую папку TestPad Pocket и выберите её.');
   if (files.size!==runtime.length || runtime.some(name=>!files.has(name))) bad();
-  const extension = await folder.getDirectoryHandle('extension',{create:true});
-  for (const path of [...runtime.slice(1),'manifest.json']) {
-    const parent = path==='manifest.json' ? folder : extension;
-    const name = path.split('/').pop();
-    for await (const key of parent.keys()) if (key===name) bad();
-    const file=await parent.getFileHandle(name,{create:true});
+  for (const name of [...runtime.slice(1),'manifest.json']) {
+    for await (const key of folder.keys()) if (key===name) bad();
+    const file=await folder.getFileHandle(name,{create:true});
     const stream=await file.createWritable({keepExistingData:false});
-    try { await stream.write(files.get(path)); await stream.close(); }
+    const src=files.get(name);
+    try { await stream.write(src); await stream.close(); }
     catch(e) { await stream.abort().catch(()=>{}); throw e; }
     const verified = new Uint8Array(await (await file.getFile()).arrayBuffer());
-    const src=files.get(path);
     if (verified.length!==src.length || verified.some((v,i)=>v!==src[i])) bad();
   }
 }
